@@ -6,7 +6,7 @@ Browser-only ERD tool: DBML script in, auto-laid-out diagram out, TableGroups co
 Every change: GitHub issue -> branch `feat/<issue>-<name>` (or `chore/`, `fix/`) -> commit referencing `(#<issue>)` -> push -> PR with `Closes #<issue>` -> squash merge and delete the branch. Open work is tracked in GitHub issues (labels: `phase-2`, `bug`, `chore`, `needs-user`). Do not push to `main` directly.
 
 ## Commands
-`npm run dev` · `npm test` (Vitest) · `npm run lint` (oxlint, must be clean) · `npx tsc -b` · `npm run build`. Run all four before a PR.
+`npm run dev` · `npm test` (Vitest) · `npm run lint` (oxlint, must be clean) · `npx tsc -b` · `npm run build`. Run all four (plus `npm run e2e` for UI changes) before a PR; CI runs them too and a PR is merged only when green.
 
 ## Architecture (src/)
 - `script.ts`: DBML -> `Model` (`parse`), `setGroupColor` (regex rewrite of the group header), palette. `@dbml/core` is loaded lazily; await `ready` before `parse` (tests do `beforeAll(() => ready)`).
@@ -24,7 +24,7 @@ Every change: GitHub issue -> branch `feat/<issue>-<name>` (or `chore/`, `fix/`)
 - Shared links (`#s=...`) must be decoded before the first layout and must not reuse locally saved positions.
 
 ## Verifying in a browser
-No E2E in the repo yet (issue). Previous checks drove system Chrome with `puppeteer-core` against `npx vite preview --port 4173`: drag a table, click a group (zoom) and `Esc`, the four exports, reload persistence, shared link, and a 100-table fixture (budget: first layout ~1s, zoom frames ~16ms).
+`npm run e2e` builds, starts `vite preview` and drives a real Chrome with `puppeteer-core` (`e2e/app.e2e.ts`): sample render, exact drag, Group Focus + `Esc`, reload persistence, shared link, the four exports, a 100-table fixture. It finds Chrome via `CHROME_PATH` or the usual macOS/Linux paths. CI (`.github/workflows/ci.yml`) runs lint, tsc, unit tests and the E2E on every PR. For visual changes, still take a screenshot and look at it (headless Chrome `--screenshot`).
 
 ## Decisions made with the owner
 Hand-drawn style is out of the MVP. Corners are rounded (card 8px, group 16px, edge bends 8px). Hosting: Cloudflare Pages (owner connects it; no CLI login on dev machines). Public repo, MIT; third-party notices in `NOTICE.md`; do not use the dbdiagram name or branding.
