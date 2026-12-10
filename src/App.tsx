@@ -3,6 +3,8 @@ import Canvas, { type View } from './Canvas'
 import { focusTransform } from './geometry'
 import { elkLayout, type Layout } from './layout'
 import { moveTable, reconcile } from './scene'
+import { buildSvg, download, svgToPng, toPostgres } from './export'
+import { decode, encode, loadSaved, save } from './share'
 import { parse, ready, setGroupColor, UNGROUPED } from './script'
 
 const SAMPLE = `Table users {
@@ -28,9 +30,14 @@ const Editor = lazy(() => import('./Editor'))
 const EMPTY: Layout = { groups: {}, tables: {}, edges: [] }
 
 export default function App() {
-  const [script, setScript] = useState(SAMPLE)
+  const [script, setScript] = useState(() => loadSaved() ?? SAMPLE)
   const [parsedScript, setParsedScript] = useState(script)
   useEffect(() => { const t = setTimeout(() => setParsedScript(script), 300); return () => clearTimeout(t) }, [script]) // 300ms debounce
+  useEffect(() => { save(parsedScript) }, [parsedScript])
+  useEffect(() => { // a shared link (#s=...) wins over localStorage
+    const m = location.hash.match(/^#s=(.+)$/)
+    if (m) void decode(m[1]).then((t) => { setScript(t); setParsedScript(t) }).catch(() => {})
+  }, [])
   const [loaded, setLoaded] = useState(false)
   useEffect(() => { void ready.then(() => setLoaded(true)) }, [])
   const { model, errors } = useMemo(() => parse(parsedScript), [parsedScript, loaded]) // eslint-disable-line
@@ -79,6 +86,29 @@ export default function App() {
     return () => window.removeEventListener('keydown', key)
   })
 
+  const [msg, setMsg] = useState('')
+  const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 2500) }
+  const svgEl = () => canvasRef.current!.querySelector('svg') as SVGSVGElement
+  const exportAs = async (kind: string) => {
+    try {
+      if (kind === 'dbml') download(new Blob([script], { type: 'text/plain' }), 'diagram.dbml')
+      else if (kind === 'pgsql') download(new Blob([await toPostgres(script)], { type: 'text/plain' }), 'schema.sql')
+      else {
+        const { text, w, h } = buildSvg(svgEl(), layout)
+        if (kind === 'svg') download(new Blob([text], { type: 'image/svg+xml' }), 'diagram.svg')
+        else download(await svgToPng(text, w, h), 'diagram.png')
+      }
+    } catch (e: any) { flash(`Export failed: ${e?.message ?? e}`) }
+  }
+  const share = async () => {
+    const url = `${location.origin}${location.pathname}#s=${await encode(script)}`
+    window.history.replaceState(null, '', url)
+    await navigator.clipboard.writeText(url).catch(() => {})
+    flash('Link copied')
+  }
+  const open = (f?: File) => f && void f.text().then((t) => { setScript(t); setParsedScript(t); setLayout(EMPTY); void elkLayoutSoon() })
+  const elkLayoutSoon = () => setTimeout(() => void autoLayout(), 50)
+
   const recolor = (g: string, c: string) => setScript((s) => setGroupColor(s, g, c))
 
   return (
@@ -91,8 +121,16 @@ export default function App() {
         <div className="toolbar">
           <button onClick={autoLayout}>Auto Layout</button>
           <button onClick={undo} disabled={!history.length}>Undo</button>
+          <select value="" onChange={(e) => { if (e.target.value) void exportAs(e.target.value) }} title="Export">
+            <option value="">Export…</option>
+            <option value="png">PNG</option><option value="svg">SVG</option>
+            <option value="dbml">.dbml</option><option value="pgsql">PostgreSQL</option>
+          </select>
+          <button onClick={share}>Share</button>
+          <label className="btn">Open<input type="file" accept=".dbml,.txt" hidden onChange={(e) => open(e.target.files?.[0])} /></label>
           {before && <button onClick={restore}>Back (Esc)</button>}
         </div>
+        {msg && <div className="toast">{msg}</div>}
         <div className="glist">
           <button onClick={() => setListOpen(!listOpen)}>Groups {listOpen ? '▾' : '▸'}</button>
           {listOpen && model.groups.map((g) => (
