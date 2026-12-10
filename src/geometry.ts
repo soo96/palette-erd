@@ -7,8 +7,8 @@ export function roundedPath(pts: Pt[], r: number): string {
   for (let i = 1; i < pts.length - 1; i++) {
     const p = pts[i], a = pts[i - 1], b = pts[i + 1]
     const la = Math.hypot(p.x - a.x, p.y - a.y), lb = Math.hypot(b.x - p.x, b.y - p.y)
+    if (la === 0 || lb === 0) continue
     const k = Math.min(r, la / 2, lb / 2)
-    if (k === 0) continue
     const s = { x: p.x + ((a.x - p.x) / la) * k, y: p.y + ((a.y - p.y) / la) * k }
     const e = { x: p.x + ((b.x - p.x) / lb) * k, y: p.y + ((b.y - p.y) / lb) * k }
     d += `L${s.x} ${s.y}Q${p.x} ${p.y} ${e.x} ${e.y}`
@@ -31,4 +31,23 @@ export function endMarker(end: Pt, from: Pt, many: boolean): string {
 export function focusTransform(rect: { x: number; y: number; w: number; h: number }, vw: number, vh: number, margin = 60) {
   const k = Math.min((vw - margin * 2) / rect.w, (vh - margin * 2) / rect.h, 2)
   return { k, x: vw / 2 - (rect.x + rect.w / 2) * k, y: vh / 2 - (rect.y + rect.h / 2) * k }
+}
+
+type R = { x: number; y: number; w: number; h: number }
+
+// Simple orthogonal route between two cards, used when ELK's route is stale (a card moved or was added).
+export function routeEdge(a: R, b: R): Pt[] {
+  const ay = a.y + a.h / 2, by = b.y + b.h / 2
+  let pts: Pt[]
+  if (a.x + a.w <= b.x) {
+    const mx = (a.x + a.w + b.x) / 2
+    pts = [{ x: a.x + a.w, y: ay }, { x: mx, y: ay }, { x: mx, y: by }, { x: b.x, y: by }]
+  } else if (b.x + b.w <= a.x) {
+    const mx = (b.x + b.w + a.x) / 2
+    pts = [{ x: a.x, y: ay }, { x: mx, y: ay }, { x: mx, y: by }, { x: b.x + b.w, y: by }]
+  } else {
+    const ox = Math.max(a.x + a.w, b.x + b.w) + 30
+    pts = [{ x: a.x + a.w, y: ay }, { x: ox, y: ay }, { x: ox, y: by }, { x: b.x + b.w, y: by }]
+  }
+  return pts.filter((p, i) => i === 0 || p.x !== pts[i - 1].x || p.y !== pts[i - 1].y)
 }
