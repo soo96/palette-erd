@@ -16,6 +16,17 @@ export const UNGROUPED = 'Ungrouped'
 // ponytail: fixed palette, colorblind-friendly (Okabe-Ito based); cycles after 8 groups
 export const PALETTE = ['#4E79A7', '#F28E2B', '#59A14F', '#B07AA1', '#E15759', '#76B7B2', '#EDC948', '#9C755F']
 
+// Beyond the palette, walk the hue circle by the golden angle so every group keeps a distinct color.
+export function groupColor(i: number): string {
+  if (i < PALETTE.length) return PALETTE[i]
+  const h = ((i - PALETTE.length + 1) * 137.508) % 360
+  const f = (n: number) => {
+    const k = (n + h / 30) % 12, a = 0.5 * Math.min(0.55, 1 - 0.55)
+    return Math.round(255 * (0.55 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))))
+  }
+  return '#' + [f(0), f(8), f(4)].map((v) => v.toString(16).padStart(2, '0')).join('')
+}
+
 const empty: Model = { tables: [], relationships: [], groups: [] }
 
 export function parse(text: string): { model: Model; errors: ScriptError[] } {
@@ -48,7 +59,7 @@ export function parse(text: string): { model: Model; errors: ScriptError[] } {
       if (seen.has(n)) errors.push({ message: `Table "${n}" is in two TableGroups ("${seen.get(n)}" and "${g.name}")`, line: lineOf(text, g.name), column: 1 })
       else seen.set(n, g.name)
     }
-    return { name: g.name as string, color: (g.color as string) ?? PALETTE[i % PALETTE.length], tables: names }
+    return { name: g.name as string, color: (g.color as string) ?? groupColor(i), tables: names }
   })
   const loose = tables.map((t) => t.name).filter((n) => !seen.has(n))
   if (loose.length) groups.push({ name: UNGROUPED, color: '#9A9A9A', tables: loose })

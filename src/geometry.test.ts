@@ -15,3 +15,9 @@ test('focusTransform centers the rect', () => {
   expect(t.x + 200 * t.k).toBeCloseTo(500)
   expect(t.y + 150 * t.k).toBeCloseTo(300)
 })
+
+test('focusTransform caps the zoom and stays centered', () => {
+  const t = focusTransform({ x: 0, y: 0, w: 100, h: 100 }, 1000, 600, 0, 1)
+  expect(t.k).toBe(1)
+  expect(t.x + 50 * t.k).toBeCloseTo(500)
+})

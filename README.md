@@ -1,32 +1,35 @@
-# React + TypeScript + Vite
+# palette-erd
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Free, browser-only ERD tool: write a schema in DBML, get an auto-arranged diagram where **TableGroups are first-class and color-coded**.
 
-Currently, two official plugins are available:
+- DBML subset: `Table`, `Ref`, `TableGroup` (`TableGroup name [color: #4E79A7] { ... }`)
+- Auto Layout (ELK): groups are laid out as units, related tables sit next to each other, nothing overlaps
+- Each group gets its own color automatically; change it in the script or with the swatch next to the group name
+- Click a group (or pick it in the Group List) to zoom to it; `Esc` returns
+- Drag tables, pan/zoom, click a table to highlight its relationships
+- Export PNG / SVG / `.dbml` / PostgreSQL DDL; share by URL; saved in localStorage
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+The script is the single source of truth (see `docs/adr/0001-script-is-source-of-truth.md`). Terms: `GLOSSARY.md`. Spec: `docs/mvp-spec.md`.
 
-## React Compiler
+## Develop
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```
+npm install
+npm run dev      # http://localhost:5173
+npm test
+npm run build    # -> dist/
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## Deploy (Cloudflare Pages)
+
+Connect this repo in the Cloudflare dashboard (Workers & Pages → Create → Pages → Connect to Git):
+
+- Build command: `npm run build`
+- Build output directory: `dist`
+- Environment variable: `NODE_VERSION` = `22`
+
+Every push to `main` deploys production; every PR gets a preview URL. The app is a static SPA (state lives in the URL hash), so no redirect rules are needed.
+
+## License
+
+MIT, see `LICENSE`. Third-party notices: `NOTICE.md`.

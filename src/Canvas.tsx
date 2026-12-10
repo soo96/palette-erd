@@ -47,7 +47,11 @@ export default function Canvas({ model, layout, view, onView, selected, onSelect
     if (!d.moved && Math.hypot(dx, dy) < 4) return
     d.moved = true
     if (d.kind === 'table') onMove(d.name!, d.ox + dx / view.k, d.oy + dy / view.k)
-    else onView({ ...view, x: view.x + (e.clientX - d.sx), y: view.y + (e.clientY - d.sy), anim: false }), (d.sx = e.clientX, d.sy = e.clientY)
+    else {
+      onView({ ...view, x: view.x + (e.clientX - d.sx), y: view.y + (e.clientY - d.sy), anim: false })
+      d.sx = e.clientX
+      d.sy = e.clientY
+    }
   }
   const up = () => {
     const d = drag.current

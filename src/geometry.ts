@@ -28,8 +28,8 @@ export function endMarker(end: Pt, from: Pt, many: boolean): string {
 }
 
 // Transform that frames rect in a viewport with margin.
-export function focusTransform(rect: { x: number; y: number; w: number; h: number }, vw: number, vh: number, margin = 60) {
-  const k = Math.min((vw - margin * 2) / rect.w, (vh - margin * 2) / rect.h, 2)
+export function focusTransform(rect: { x: number; y: number; w: number; h: number }, vw: number, vh: number, margin = 60, maxK = 2) {
+  const k = Math.min((vw - margin * 2) / rect.w, (vh - margin * 2) / rect.h, maxK)
   return { k, x: vw / 2 - (rect.x + rect.w / 2) * k, y: vh / 2 - (rect.y + rect.h / 2) * k }
 }
 
