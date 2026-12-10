@@ -4,7 +4,7 @@ import { focusTransform } from './geometry'
 import { elkLayout, type Layout } from './layout'
 import { moveTable, reconcile } from './scene'
 import { buildSvg, download, svgToPng, toPostgres } from './export'
-import { decode, encode, loadSaved, save } from './share'
+import { decode, encode, loadLayout, loadSaved, save, saveLayout } from './share'
 import { parse, ready, setGroupColor, UNGROUPED } from './script'
 
 const SAMPLE = `Table users {
@@ -27,6 +27,8 @@ TableGroup sales { orders
 
 const Editor = lazy(() => import('./Editor'))
 
+const HASH = location.hash.match(/^#s=(.+)$/)?.[1] ?? null // shared script in the URL, read once at startup
+
 const EMPTY: Layout = { groups: {}, tables: {}, edges: [] }
 
 export default function App() {
@@ -34,10 +36,11 @@ export default function App() {
   const [parsedScript, setParsedScript] = useState(script)
   useEffect(() => { const t = setTimeout(() => setParsedScript(script), 300); return () => clearTimeout(t) }, [script]) // 300ms debounce
   useEffect(() => { save(parsedScript) }, [parsedScript])
-  useEffect(() => { // a shared link (#s=...) wins over localStorage
-    const m = location.hash.match(/^#s=(.+)$/)
-    if (m) void decode(m[1]).then((t) => { setScript(t); setParsedScript(t) }).catch(() => {})
+  const [hashPending, setHashPending] = useState(!!HASH)
+  useEffect(() => { // a shared link (#s=...) wins over localStorage; first layout waits for it
+    if (HASH) void decode(HASH).then((t) => { setScript(t); setParsedScript(t) }).catch(() => {}).finally(() => setHashPending(false))
   }, [])
+  const savedLayout = useRef<Layout | null>(HASH ? null : loadLayout()) // a shared script must not inherit our positions
   const [loaded, setLoaded] = useState(false)
   useEffect(() => { void ready.then(() => setLoaded(true)) }, [])
   const { model, errors } = useMemo(() => parse(parsedScript), [parsedScript, loaded]) // eslint-disable-line
@@ -67,8 +70,23 @@ export default function App() {
     setBefore(null)
     fit(l)
   }
-  useEffect(() => { if (loaded && !errors.length) void elkLayout(modelRef.current).then((n) => { const l = reconcile(n, modelRef.current); setLayout(l); fit(l) }) }, [loaded]) // eslint-disable-line -- first load only
-  useEffect(() => { if (!errors.length) setLayout((l) => reconcile(l, model)) }, [model]) // eslint-disable-line
+  const booted = useRef(false)
+  useEffect(() => { if (loaded && !hashPending && !errors.length) setLayout((l) => reconcile(l, model)) }, [model]) // eslint-disable-line
+  useEffect(() => { // first load: restore saved positions, otherwise Auto Layout
+    if (!loaded || hashPending || errors.length || booted.current) return
+    booted.current = true
+    const saved = savedLayout.current
+    if (saved && Object.keys(saved.tables).length) {
+      const l = reconcile(saved, modelRef.current)
+      setLayout(l)
+      fit(l)
+    } else void elkLayout(modelRef.current).then((n) => { const l = reconcile(n, modelRef.current); setLayout(l); fit(l) })
+  }, [loaded, hashPending]) // eslint-disable-line
+  useEffect(() => { // persist positions (debounced); only once the first layout is settled
+    if (!booted.current || !Object.keys(layout.tables).length) return
+    const t = setTimeout(() => saveLayout(layout), 300)
+    return () => clearTimeout(t)
+  }, [layout])
 
   const focus = (name: string) => {
     const r = layout.groups[name]
