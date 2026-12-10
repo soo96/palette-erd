@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import Canvas, { type View } from './Canvas'
 import { focusTransform } from './geometry'
 import { elkLayout, type Layout } from './layout'
 import { moveTable, reconcile } from './scene'
-import { parse, setGroupColor, UNGROUPED } from './script'
+import { parse, ready, setGroupColor, UNGROUPED } from './script'
 
 const SAMPLE = `Table users {
   id int [pk]
@@ -23,11 +23,17 @@ TableGroup sales { orders
   products }
 `
 
+const Editor = lazy(() => import('./Editor'))
+
 const EMPTY: Layout = { groups: {}, tables: {}, edges: [] }
 
 export default function App() {
   const [script, setScript] = useState(SAMPLE)
-  const { model, errors } = useMemo(() => parse(script), [script])
+  const [parsedScript, setParsedScript] = useState(script)
+  useEffect(() => { const t = setTimeout(() => setParsedScript(script), 300); return () => clearTimeout(t) }, [script]) // 300ms debounce
+  const [loaded, setLoaded] = useState(false)
+  useEffect(() => { void ready.then(() => setLoaded(true)) }, [])
+  const { model, errors } = useMemo(() => parse(parsedScript), [parsedScript, loaded]) // eslint-disable-line
   const modelRef = useRef(model)
   modelRef.current = model
   const [layout, setLayout] = useState<Layout>(() => reconcile(EMPTY, model))
@@ -44,7 +50,7 @@ export default function App() {
     setLayout(reconcile(next, modelRef.current))
     setBefore(null)
   }
-  useEffect(() => { if (!errors.length) void elkLayout(model).then((l) => setLayout(reconcile(l, modelRef.current))) }, []) // eslint-disable-line -- first load only
+  useEffect(() => { if (loaded && !errors.length) void elkLayout(modelRef.current).then((l) => setLayout(reconcile(l, modelRef.current))) }, [loaded]) // eslint-disable-line -- first load only
   useEffect(() => { if (!errors.length) setLayout((l) => reconcile(l, model)) }, [model]) // eslint-disable-line
 
   const focus = (name: string) => {
@@ -67,7 +73,7 @@ export default function App() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') restore()
-      if ((e.metaKey || e.ctrlKey) && e.key === 'z' && !(e.target instanceof HTMLTextAreaElement)) { e.preventDefault(); undo() }
+      if ((e.metaKey || e.ctrlKey) && e.key === 'z' && !(e.target instanceof HTMLElement && e.target.closest('.editor'))) { e.preventDefault(); undo() }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -78,7 +84,7 @@ export default function App() {
   return (
     <div className="app">
       <div className="editor">
-        <textarea value={script} onChange={(e) => setScript(e.target.value)} spellCheck={false} />
+        <Suspense fallback={null}><Editor value={script} onChange={setScript} errors={errors} /></Suspense>
         {errors.length > 0 && <div className="errors">{errors.map((e) => `L${e.line}: ${e.message}`).join('\n')}</div>}
       </div>
       <div className="canvas" ref={canvasRef}>
