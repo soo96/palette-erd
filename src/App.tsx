@@ -42,7 +42,7 @@ export default function App() {
   useEffect(() => { void ready.then(() => setLoaded(true)) }, [])
   const { model, errors } = useMemo(() => parse(parsedScript), [parsedScript, loaded]) // eslint-disable-line
   const modelRef = useRef(model)
-  modelRef.current = model
+  useEffect(() => { modelRef.current = model }, [model])
   const [layout, setLayout] = useState<Layout>(() => reconcile(EMPTY, model))
   const [history, setHistory] = useState<Layout[]>([])
   const [view, setView] = useState<View>({ x: 40, y: 80, k: 1 })
@@ -51,13 +51,23 @@ export default function App() {
   const [listOpen, setListOpen] = useState(true)
   const canvasRef = useRef<HTMLDivElement>(null)
 
+  const fit = (l: Layout) => {
+    const box = canvasRef.current?.getBoundingClientRect()
+    const rs = Object.values(l.groups)
+    if (!box || !rs.length) return
+    const x = Math.min(...rs.map((r) => r.x)), y = Math.min(...rs.map((r) => r.y))
+    const t = focusTransform({ x, y, w: Math.max(...rs.map((r) => r.x + r.w)) - x, h: Math.max(...rs.map((r) => r.y + r.h)) - y }, box.width, box.height, 40, 1)
+    setView({ ...t, anim: true })
+  }
   const autoLayout = async () => {
     const next = await elkLayout(modelRef.current)
     setHistory((h) => [...h.slice(-19), layout])
-    setLayout(reconcile(next, modelRef.current))
+    const l = reconcile(next, modelRef.current)
+    setLayout(l)
     setBefore(null)
+    fit(l)
   }
-  useEffect(() => { if (loaded && !errors.length) void elkLayout(modelRef.current).then((l) => setLayout(reconcile(l, modelRef.current))) }, [loaded]) // eslint-disable-line -- first load only
+  useEffect(() => { if (loaded && !errors.length) void elkLayout(modelRef.current).then((n) => { const l = reconcile(n, modelRef.current); setLayout(l); fit(l) }) }, [loaded]) // eslint-disable-line -- first load only
   useEffect(() => { if (!errors.length) setLayout((l) => reconcile(l, model)) }, [model]) // eslint-disable-line
 
   const focus = (name: string) => {
@@ -120,6 +130,7 @@ export default function App() {
       <div className="canvas" ref={canvasRef}>
         <div className="toolbar">
           <button onClick={autoLayout}>Auto Layout</button>
+          <button onClick={() => fit(layout)}>Fit</button>
           <button onClick={undo} disabled={!history.length}>Undo</button>
           <select value="" onChange={(e) => { if (e.target.value) void exportAs(e.target.value) }} title="Export">
             <option value="">Export…</option>

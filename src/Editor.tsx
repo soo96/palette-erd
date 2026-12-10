@@ -17,7 +17,7 @@ monaco.languages.setMonarchTokensProvider('dbml', {
       [/\b(pk|primary key|unique|not null|null|increment|default|ref|color)\b/, 'type'],
       [/#[0-9a-fA-F]{3,8}\b/, 'number'],
       [/'[^']*'|"[^"]*"/, 'string'],
-      [/[<>\-]+/, 'operator'],
+      [/[<>-]+/, 'operator'],
     ],
   },
 })

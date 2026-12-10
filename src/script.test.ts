@@ -1,5 +1,5 @@
 import { beforeAll, expect, test } from 'vitest'
-import { ready, parse, setGroupColor, PALETTE, UNGROUPED } from './script'
+import { ready, parse, setGroupColor, groupColor, PALETTE, UNGROUPED } from './script'
 
 beforeAll(() => ready)
 
@@ -45,4 +45,10 @@ test('setGroupColor replaces and adds', () => {
   const added = setGroupColor('TableGroup g2 {\n a\n}', 'g2', '#123456')
   expect(added).toBe('TableGroup g2 [color: #123456] {\n a\n}')
   expect(parse('Table a { id int }\n' + added).model.groups[0].color).toBe('#123456')
+})
+
+test('every group gets a distinct valid color, even beyond the palette', () => {
+  const colors = Array.from({ length: 40 }, (_, i) => groupColor(i))
+  expect(new Set(colors).size).toBe(40)
+  for (const c of colors) expect(c).toMatch(/^#[0-9a-f]{6}$/i)
 })
