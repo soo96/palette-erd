@@ -1,3 +1,4 @@
+import ELK from 'elkjs/lib/elk.bundled.js'
 import type { Model } from './script'
 
 export type Rect = { x: number; y: number; w: number; h: number }
@@ -30,6 +31,59 @@ export function gridLayout(model: Model): Layout {
     const bottom = cy + rowH
     layout.groups[g.name] = { x: 0, y, w: Math.max(maxX, 220), h: bottom - y + 20 }
     y = bottom + 60
+  }
+  return layout
+}
+
+const PAD = '[top=40,left=20,bottom=20,right=20]'
+const OPTS = {
+  'elk.algorithm': 'layered',
+  'elk.direction': 'RIGHT',
+  'elk.edgeRouting': 'ORTHOGONAL',
+  'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
+  'elk.aspectRatio': '1.6',
+  'elk.spacing.nodeNode': '30',
+  'elk.layered.spacing.nodeNodeBetweenLayers': '60',
+  'elk.spacing.componentComponent': '40',
+}
+
+// Group-first: groups are compound nodes, tables inside, cross-group edges routed by ELK (INCLUDE_CHILDREN).
+// ponytail: runs on the main thread; move to a Web Worker if 100-table layout blocks the UI.
+export async function elkLayout(model: Model): Promise<Layout> {
+  const byName = Object.fromEntries(model.tables.map((t) => [t.name, t]))
+  const seen = new Set<string>()
+  const edges = model.relationships.flatMap((r) => {
+    const key = `${r.from.table}>${r.to.table}`
+    if (r.from.table === r.to.table || seen.has(key)) return []
+    seen.add(key)
+    return [{ id: key, sources: [r.from.table], targets: [r.to.table] }]
+  })
+  const graph = await new ELK().layout({
+    id: 'root',
+    layoutOptions: OPTS,
+    children: model.groups.map((g) => ({
+      id: `group:${g.name}`,
+      layoutOptions: { 'elk.padding': PAD },
+      children: g.tables.map((n) => ({ id: n, width: CARD_W, height: cardHeight(byName[n].fields.length) })),
+    })),
+    edges,
+  } as any)
+  const layout: Layout = { groups: {}, tables: {}, edges: [] }
+  const origin: Record<string, { x: number; y: number }> = { root: { x: 0, y: 0 } }
+  for (const g of graph.children as any[]) {
+    origin[g.id] = { x: g.x, y: g.y }
+    layout.groups[g.id.slice(6)] = { x: g.x, y: g.y, w: g.width, h: g.height }
+    for (const t of g.children ?? []) {
+      layout.tables[t.id] = { x: g.x + t.x, y: g.y + t.y, w: t.width, h: t.height }
+      origin[t.id] = { x: g.x + t.x, y: g.y + t.y }
+    }
+  }
+  for (const e of (graph.edges ?? []) as any[]) {
+    const o = origin[e.container ?? 'root'] ?? origin.root
+    const sec = e.sections?.[0]
+    if (!sec) continue
+    const pts = [sec.startPoint, ...(sec.bendPoints ?? []), sec.endPoint].map((p: any) => ({ x: p.x + o.x, y: p.y + o.y }))
+    layout.edges.push({ from: e.sources[0], to: e.targets[0], points: pts })
   }
   return layout
 }
