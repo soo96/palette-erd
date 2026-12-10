@@ -22,3 +22,6 @@ body{background:var(--bg);color:var(--fg);font:14px system-ui,sans-serif}
 .gname{flex:1;cursor:zoom-in}
 .gcount{opacity:.6;font-size:12px}
 .dot{width:18px;height:18px;border-radius:50%;display:inline-block}
+.toolbar select,.toolbar .btn{border:0;background:transparent;color:inherit;padding:6px 10px;border-radius:8px;cursor:pointer;font:inherit}
+.toolbar select:hover,.toolbar .btn:hover{background:var(--panel)}
+.toast{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:10px;z-index:2}

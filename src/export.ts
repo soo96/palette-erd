@@ -1,0 +1,49 @@
+import { loadCore } from './script'
+import type { Layout } from './layout'
+
+export const download = (blob: Blob, name: string) => {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
+
+export async function toPostgres(script: string): Promise<string> {
+  return (await loadCore()).exporter.export(script, 'postgres')
+}
+
+// Standalone SVG of the whole diagram (current style, independent of pan/zoom).
+export function buildSvg(svg: SVGSVGElement, layout: Layout): { text: string; w: number; h: number } {
+  const rects = [...Object.values(layout.groups), ...Object.values(layout.tables)]
+  const pad = 30
+  const x = Math.min(...rects.map((r) => r.x)) - pad, y = Math.min(...rects.map((r) => r.y)) - pad
+  const w = Math.max(...rects.map((r) => r.x + r.w)) + pad - x, h = Math.max(...rects.map((r) => r.y + r.h)) + pad - y
+  const cs = getComputedStyle(document.documentElement)
+  const bg = cs.getPropertyValue('--bg').trim() || '#fff', fg = cs.getPropertyValue('--fg').trim() || '#000'
+  const c = svg.cloneNode(true) as SVGSVGElement
+  c.querySelectorAll('foreignObject').forEach((n) => n.remove())
+  const root = c.querySelector(':scope > g') as SVGGElement
+  root.removeAttribute('style')
+  root.setAttribute('transform', `translate(${-x} ${-y})`)
+  c.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+  c.setAttribute('width', String(w)); c.setAttribute('height', String(h)); c.setAttribute('viewBox', `0 0 ${w} ${h}`)
+  c.removeAttribute('style')
+  c.insertAdjacentHTML('afterbegin', `<rect width="${w}" height="${h}" fill="${bg}"/>`)
+  c.setAttribute('font-family', 'system-ui, sans-serif'); c.setAttribute('font-size', '14')
+  const text = new XMLSerializer().serializeToString(c).replace(/var\(--bg\)/g, bg).replace(/var\(--fg\)/g, fg)
+  return { text, w, h }
+}
+
+export async function svgToPng(text: string, w: number, h: number, scale = 2): Promise<Blob> {
+  const img = new Image()
+  img.src = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }))
+  await img.decode()
+  const cv = document.createElement('canvas')
+  cv.width = w * scale; cv.height = h * scale
+  const ctx = cv.getContext('2d')!
+  ctx.scale(scale, scale)
+  ctx.drawImage(img, 0, 0, w, h)
+  URL.revokeObjectURL(img.src)
+  return new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error('png failed'))), 'image/png'))
+}
