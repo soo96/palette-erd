@@ -1,4 +1,8 @@
-import { Parser } from '@dbml/core'
+// ponytail: @dbml/core bundles every SQL dialect parser (~15MB); loaded lazily so the UI shell paints first.
+// Slimming it (e.g. @dbml/parse directly) is an M6 perf item.
+let core: typeof import('@dbml/core') | null = null
+export const ready: Promise<void> = import('@dbml/core').then((m) => { core = m })
+export const loadCore = () => ready.then(() => core!)
 
 export type Field = { name: string; type: string; pk: boolean }
 export type Table = { name: string; fields: Field[] }
@@ -15,9 +19,10 @@ export const PALETTE = ['#4E79A7', '#F28E2B', '#59A14F', '#B07AA1', '#E15759', '
 const empty: Model = { tables: [], relationships: [], groups: [] }
 
 export function parse(text: string): { model: Model; errors: ScriptError[] } {
+  if (!core) return { model: empty, errors: [] }
   let db
   try {
-    db = new Parser().parse(text, 'dbmlv2').normalize()
+    db = new core.Parser().parse(text, 'dbmlv2').normalize()
   } catch (e: any) {
     const diags: any[] = e?.diags ?? []
     const errors = diags.length

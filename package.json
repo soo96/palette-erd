@@ -12,7 +12,9 @@
   },
   "dependencies": {
     "@dbml/core": "^13.1.1",
+    "@monaco-editor/react": "^4.7.0",
     "elkjs": "^0.12.2",
+    "monaco-editor": "^0.58.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

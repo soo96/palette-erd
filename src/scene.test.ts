@@ -1,7 +1,9 @@
-import { expect, test } from 'vitest'
+import { beforeAll, expect, test } from 'vitest'
 import { elkLayout } from './layout'
 import { moveTable, reconcile } from './scene'
-import { parse } from './script'
+import { ready, parse } from './script'
+
+beforeAll(() => ready)
 
 const base = 'Table a { id int [pk] }\nTable b { id int [pk]\n a_id int }\nRef: b.a_id > a.id\nTableGroup g { a\n b }\n'
 

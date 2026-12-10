@@ -1,5 +1,7 @@
-import { expect, test } from 'vitest'
-import { parse, setGroupColor, PALETTE, UNGROUPED } from './script'
+import { beforeAll, expect, test } from 'vitest'
+import { ready, parse, setGroupColor, PALETTE, UNGROUPED } from './script'
+
+beforeAll(() => ready)
 
 const src = `Table a { id int [pk] }
 Table b {
