@@ -18,16 +18,18 @@ function chromePath() {
 
 let server: PreviewServer, browser: Browser, page: Page
 const errors: string[] = []
+const consoleLog: string[] = []
 const downloads = fs.mkdtempSync(path.join(os.tmpdir(), 'palette-erd-dl-'))
 
 beforeAll(async () => {
   server = await preview({ preview: { port: 4173, strictPort: true, open: false } })
-  browser = await puppeteer.launch({ executablePath: chromePath(), headless: true, args: ['--no-sandbox', '--window-size=1400,800'] })
+  browser = await puppeteer.launch({ executablePath: chromePath(), headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage', '--window-size=1400,800'] })
   page = await browser.newPage()
   await page.setViewport({ width: 1400, height: 800 })
   const cdp = await page.createCDPSession()
   await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads })
   page.on('pageerror', (e) => errors.push(String(e)))
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warn') consoleLog.push(`${m.type()}: ${m.text()}`) })
 })
 
 afterAll(async () => {
@@ -131,7 +133,18 @@ test('100 tables / 10 groups lay out and render in reasonable time without overl
   await page.evaluate((t) => { localStorage.clear(); localStorage.setItem('palette-erd:script', t) }, s)
   const t0 = Date.now()
   await page.reload()
-  await page.waitForFunction(() => document.querySelectorAll('[data-table]').length === 100)
+  try {
+    await page.waitForFunction(() => document.querySelectorAll('[data-table]').length === 100)
+  } catch (e) {
+    const info = await page.evaluate(() => ({
+      tables: document.querySelectorAll('[data-table]').length,
+      groups: document.querySelectorAll('[data-group]').length,
+      editorErrors: document.querySelector('.errors')?.textContent ?? null,
+      url: location.href,
+      scriptLen: localStorage.getItem('palette-erd:script')?.length,
+    }))
+    throw new Error(`100 tables never appeared: ${JSON.stringify(info)}\nconsole: ${consoleLog.slice(-10).join(' | ')}\n${e}`)
+  }
   await sleep(1500)
   expect(Date.now() - t0).toBeLessThan(10_000) // generous: catches regressions, not noise
   const groups = await page.$$eval('[data-group] rect', (es) => es.map((e) => { const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height] }))
