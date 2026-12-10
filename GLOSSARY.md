@@ -22,7 +22,7 @@ The color of a TableGroup. Set in the Script or via the canvas color picker (whi
 Computing positions for Tables and TableGroups so related Tables sit adjacent and nothing overlaps. Runs on first load and on explicit request, not on every Script change.
 
 **Pinned Position**
-A position the user set by dragging a Table. Preserved across Script edits; Auto Layout on request recomputes everything.
+A position the user set by dragging a Table. Preserved across Script edits and page reloads; Auto Layout on request recomputes everything.
 
 **Group Focus**
 Zooming the view to frame one TableGroup, triggered by clicking the group or its entry in the Group List. Dismissed by Esc or clicking empty canvas, which restores the previous view.

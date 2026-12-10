@@ -5,7 +5,7 @@ Goal: a free dbdiagram.io-style ERD tool where TableGroups are first-class. Term
 ## Product shape
 - Static SPA, no backend or accounts. React + Vite + TypeScript.
 - Layout: left Script editor (Monaco), right infinite canvas with a floating minimal toolbar. Light and dark mode.
-- Persistence: localStorage, URL-hash sharing, `.dbml` import/export.
+- Persistence: localStorage (script and table positions), URL-hash sharing (script only; a shared link gets a fresh layout), `.dbml` import/export.
 
 ## Script
 - DBML subset parsed with `@dbml/core` (Apache-2.0): `Table`, `Ref` (`>` `<` `-` `<>`), `TableGroup`.
