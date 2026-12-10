@@ -10,3 +10,5 @@ body{background:var(--bg);color:var(--fg);font:14px system-ui,sans-serif}
 .toolbar{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:flex;gap:4px;padding:4px;background:var(--bg);border:1px solid var(--border);border-radius:12px;box-shadow:0 2px 8px #0002}
 .toolbar button{border:0;background:transparent;color:inherit;padding:6px 10px;border-radius:8px;cursor:pointer}
 .toolbar button:hover{background:var(--panel)}
+.editor{position:relative}
+.errors{position:absolute;left:0;right:0;bottom:0;padding:8px 12px;background:#c0392b;color:#fff;white-space:pre-wrap;font:12px ui-monospace,monospace}
