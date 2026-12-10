@@ -12,3 +12,13 @@ body{background:var(--bg);color:var(--fg);font:14px system-ui,sans-serif}
 .toolbar button:hover{background:var(--panel)}
 .editor{position:relative}
 .errors{position:absolute;left:0;right:0;bottom:0;padding:8px 12px;background:#c0392b;color:#fff;white-space:pre-wrap;font:12px ui-monospace,monospace}
+.toolbar button:disabled{opacity:.4;cursor:default}
+.swatch{width:18px;height:18px;padding:0;border:0;border-radius:50%;background:none;cursor:pointer;overflow:hidden}
+.swatch::-webkit-color-swatch-wrapper{padding:0}
+.swatch::-webkit-color-swatch{border:1px solid var(--border);border-radius:50%}
+.glist{position:absolute;top:12px;left:12px;z-index:1;min-width:150px;max-height:60%;overflow:auto;background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:4px;box-shadow:0 2px 8px #0002}
+.glist>button{border:0;background:none;color:inherit;font-weight:600;cursor:pointer;padding:4px 8px}
+.gitem{display:flex;align-items:center;gap:8px;padding:4px 8px}
+.gname{flex:1;cursor:zoom-in}
+.gcount{opacity:.6;font-size:12px}
+.dot{width:18px;height:18px;border-radius:50%;display:inline-block}

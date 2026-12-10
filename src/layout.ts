@@ -5,7 +5,7 @@ export type Rect = { x: number; y: number; w: number; h: number }
 export type Layout = {
   groups: Record<string, Rect>
   tables: Record<string, Rect>
-  edges: { from: string; to: string; points: { x: number; y: number }[] }[]
+  edges: { from: string; to: string; points: { x: number; y: number }[]; sig?: string }[]
 }
 
 export const CARD_W = 180
@@ -34,6 +34,8 @@ export function gridLayout(model: Model): Layout {
   }
   return layout
 }
+
+export const sigOf = (l: Layout, a: string, b: string) => JSON.stringify([l.tables[a], l.tables[b]])
 
 const PAD = '[top=40,left=20,bottom=20,right=20]'
 const OPTS = {
@@ -83,7 +85,7 @@ export async function elkLayout(model: Model): Promise<Layout> {
     const sec = e.sections?.[0]
     if (!sec) continue
     const pts = [sec.startPoint, ...(sec.bendPoints ?? []), sec.endPoint].map((p: any) => ({ x: p.x + o.x, y: p.y + o.y }))
-    layout.edges.push({ from: e.sources[0], to: e.targets[0], points: pts })
+    layout.edges.push({ from: e.sources[0], to: e.targets[0], points: pts, sig: sigOf(layout, e.sources[0], e.targets[0]) })
   }
   return layout
 }

@@ -1,0 +1,65 @@
+import { CARD_W, cardHeight, sigOf, type Layout, type Rect } from './layout'
+import { routeEdge } from './geometry'
+import type { Model } from './script'
+
+const PAD = { top: 40, side: 20, bottom: 20 }
+
+// Group boxes are derived: the bounding box of their tables, so dragging a table keeps its group around it.
+function fitGroups(l: Layout, model: Model) {
+  l.groups = {}
+  for (const g of model.groups) {
+    const rs = g.tables.map((t) => l.tables[t]).filter(Boolean)
+    if (!rs.length) continue
+    const x = Math.min(...rs.map((r) => r.x)) - PAD.side, y = Math.min(...rs.map((r) => r.y)) - PAD.top
+    l.groups[g.name] = { x, y, w: Math.max(...rs.map((r) => r.x + r.w)) + PAD.side - x, h: Math.max(...rs.map((r) => r.y + r.h)) + PAD.bottom - y }
+  }
+}
+
+const hits = (a: Rect, b: Rect, m = 20) => a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m
+
+// Keeps existing positions (pins), places new tables next to a related table, re-routes stale edges.
+export function reconcile(prev: Layout, model: Model): Layout {
+  const l: Layout = { groups: {}, tables: {}, edges: [] }
+  const neighbor = (t: string) => {
+    for (const r of model.relationships) {
+      const o = r.from.table === t ? r.to.table : r.to.table === t ? r.from.table : null
+      if (o && l.tables[o]) return l.tables[o]
+    }
+  }
+  for (const t of model.tables) {
+    const old = prev.tables[t.name]
+    if (old) l.tables[t.name] = { ...old, h: cardHeight(t.fields.length) }
+  }
+  for (const t of model.tables) {
+    if (l.tables[t.name]) continue
+    const n = neighbor(t.name)
+    const all = Object.values(l.tables)
+    const bottom = all.length ? Math.max(...all.map((r) => r.y + r.h)) : 0
+    const r: Rect = n ? { x: n.x + n.w + 60, y: n.y, w: CARD_W, h: cardHeight(t.fields.length) } : { x: 0, y: bottom + 60, w: CARD_W, h: cardHeight(t.fields.length) }
+    while (Object.values(l.tables).some((o) => hits(r, o))) r.y += 30
+    l.tables[t.name] = r
+  }
+  fitGroups(l, model)
+  const old = new Map(prev.edges.map((e) => [e.from + '>' + e.to, e]))
+  const seen = new Set<string>()
+  for (const r of model.relationships) {
+    const a = r.from.table, b = r.to.table, key = a + '>' + b
+    if (a === b || seen.has(key)) continue
+    seen.add(key)
+    const o = old.get(key)
+    const sig = sigOf(l, a, b)
+    l.edges.push(o && o.sig === sig ? o : { from: a, to: b, points: routeEdge(l.tables[a], l.tables[b]), sig })
+  }
+  return l
+}
+
+export function moveTable(l: Layout, model: Model, name: string, x: number, y: number): Layout {
+  const n: Layout = { ...l, tables: { ...l.tables, [name]: { ...l.tables[name], x, y } } }
+  fitGroups(n, model)
+  n.edges = l.edges.map((e) => {
+    if (e.from !== name && e.to !== name) return e
+    const sig = sigOf(n, e.from, e.to)
+    return { ...e, points: routeEdge(n.tables[e.from], n.tables[e.to]), sig }
+  })
+  return n
+}
