@@ -1,4 +1,4 @@
-import { CARD_W, cardHeight, sigOf, type Layout, type Rect } from './layout'
+import { cardHeight, cardWidth, sigOf, type Layout, type Rect } from './layout'
 import { routeEdge } from './geometry'
 import type { Model } from './script'
 
@@ -28,14 +28,14 @@ export function reconcile(prev: Layout, model: Model): Layout {
   }
   for (const t of model.tables) {
     const old = prev.tables[t.name]
-    if (old) l.tables[t.name] = { ...old, h: cardHeight(t.fields.length) }
+    if (old) l.tables[t.name] = { ...old, w: cardWidth(t), h: cardHeight(t.fields.length) }
   }
   for (const t of model.tables) {
     if (l.tables[t.name]) continue
     const n = neighbor(t.name)
     const all = Object.values(l.tables)
     const bottom = all.length ? Math.max(...all.map((r) => r.y + r.h)) : 0
-    const r: Rect = n ? { x: n.x + n.w + 60, y: n.y, w: CARD_W, h: cardHeight(t.fields.length) } : { x: 0, y: bottom + 60, w: CARD_W, h: cardHeight(t.fields.length) }
+    const r: Rect = n ? { x: n.x + n.w + 60, y: n.y, w: cardWidth(t), h: cardHeight(t.fields.length) } : { x: 0, y: bottom + 60, w: cardWidth(t), h: cardHeight(t.fields.length) }
     while (Object.values(l.tables).some((o) => hits(r, o))) r.y += 30
     l.tables[t.name] = r
   }

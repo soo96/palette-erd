@@ -1,5 +1,5 @@
 import { beforeAll, expect, test } from 'vitest'
-import { elkLayout, type Rect } from './layout'
+import { cardWidth, elkLayout, type Rect } from './layout'
 import { ready, parse } from './script'
 
 beforeAll(() => ready)
@@ -47,3 +47,14 @@ test('100 tables / ~200 relationships lay out in under 2s', async () => {
   console.log('layout ms', Math.round(performance.now() - t0))
   expect(performance.now() - t0).toBeLessThan(2000)
 }, 10000)
+
+test('card width grows for long names and wide glyphs, and layout respects it', async () => {
+  const { model } = parse('Table honey_routine_survey_log_with_a_really_long_name {\n id int [pk]\n created_at timestamptz\n}\nTable 사용자_설문_응답_로그_테이블 {\n id int\n}\nTable t {\n id int\n}\nTableGroup g { honey_routine_survey_log_with_a_really_long_name\n 사용자_설문_응답_로그_테이블\n t }')
+  const [long, cjk, short] = model.tables.map(cardWidth)
+  expect(short).toBe(180)
+  expect(long).toBeGreaterThan(300)
+  expect(cjk).toBeGreaterThan(180)
+  const l = await elkLayout(model)
+  expect(l.tables[model.tables[0].name].w).toBe(long)
+  for (const r of Object.values(l.tables)) expect(r.w).toBeGreaterThanOrEqual(180)
+})
