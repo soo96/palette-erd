@@ -71,7 +71,13 @@ export default function App() {
     fit(l)
   }
   const booted = useRef(false)
-  useEffect(() => { if (loaded && !hashPending && !errors.length) setLayout((l) => reconcile(l, model)) }, [model]) // eslint-disable-line
+  useEffect(() => {
+    if (!loaded || hashPending || errors.length) return
+    const known = model.tables.filter((t) => layout.tables[t.name]).length
+    setLayout((l) => reconcile(l, model)) // eslint-disable-line -- shows tables right away, near their neighbors
+    // Most tables are new (a pasted script): lay everything out (undoable) instead of stacking them one by one.
+    if (booted.current && model.tables.length >= 3 && known < model.tables.length / 2) void autoLayout()
+  }, [model]) // eslint-disable-line
   useEffect(() => { // first load: restore saved positions, otherwise Auto Layout
     if (!loaded || hashPending || errors.length || booted.current) return
     booted.current = true
