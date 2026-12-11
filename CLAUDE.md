@@ -17,6 +17,7 @@ Every change: GitHub issue -> branch `feat/<issue>-<name>` (or `chore/`, `fix/`)
 - `search.ts`: `search(model, query)` ranks table and column matches (prefix before substring); `App.tsx` shows them under the toolbar and zooms to the picked table.
 - `Minimap.tsx`: 오른쪽 아래 미니맵(그룹 상자 + 보이는 영역), 클릭/드래그로 이동.
 - 그룹 접기: `Canvas` 의 `collapsed`(App 상태, 저장 안 함). 접힌 그룹은 작은 상자가 되고 관계선은 `routeEdge` 로 상자에 붙는다.
+- `complete.ts`: `suggest(text, offset)`, editor completions read from the raw text (keywords, table names in Ref/TableGroup, columns after `table.` in a Ref, palette after `color:`); `Editor.tsx` registers it with Monaco.
 - `Canvas.tsx`: SVG render, pan/zoom, drag, Group Focus clicks. `App.tsx`: state, toolbar, Group List, first-load flow. `Editor.tsx`: Monaco. `export.ts`, `share.ts`: exports, URL hash, localStorage (script and layout).
 
 ## Gotchas

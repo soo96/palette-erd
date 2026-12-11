@@ -4,6 +4,7 @@ import * as monaco from 'monaco-editor/editor/editor.api'
 import 'monaco-editor/features/register.all'
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker'
 import type { ScriptError } from './script'
+import { suggest } from './complete'
 
 ;(self as any).MonacoEnvironment = { getWorker: () => new EditorWorker() }
 loader.config({ monaco })
@@ -19,6 +20,23 @@ monaco.languages.setMonarchTokensProvider('dbml', {
       [/'[^']*'|"[^"]*"/, 'string'],
       [/[<>-]+/, 'operator'],
     ],
+  },
+})
+const KIND = { keyword: 'Keyword', table: 'Class', column: 'Field', color: 'Color' } as const
+monaco.languages.registerCompletionItemProvider('dbml', {
+  triggerCharacters: ['.', '#'],
+  provideCompletionItems(model, pos) {
+    const offset = model.getOffsetAt(pos)
+    const { from, items } = suggest(model.getValue(), offset)
+    const range = monaco.Range.fromPositions(model.getPositionAt(from), pos)
+    return {
+      suggestions: items.map((s) => ({
+        label: s.label,
+        kind: monaco.languages.CompletionItemKind[KIND[s.kind]],
+        insertText: s.kind === 'keyword' || /^[\w#]+$/.test(s.label) ? s.label : `"${s.label}"`,
+        range,
+      })),
+    }
   },
 })
 

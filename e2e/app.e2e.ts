@@ -288,6 +288,20 @@ test('그룹을 접으면 테이블이 숨겨지고 상자에 테이블 수가 �
   expect(await tables()).toBe(n)
 })
 
+test('에디터에서 Ref 안에 `테이블.`을 입력하면 그 테이블의 컬럼이 제안된다', async () => {
+  const { page } = await open()
+  await page.click('.monaco-editor')
+  const mac = process.platform === 'darwin'
+  await page.keyboard.down(mac ? 'Meta' : 'Control')
+  await page.keyboard.press(mac ? 'ArrowDown' : 'End') // end of the Script
+  await page.keyboard.up(mac ? 'Meta' : 'Control')
+  await page.keyboard.type('Ref: orders.')
+  await page.waitForSelector('.suggest-widget.visible .monaco-list-row')
+  const labels = await page.$$eval('.suggest-widget.visible .monaco-list-row', (rows) => rows.map((r) => r.getAttribute('aria-label') ?? ''))
+  expect(labels.some((l) => l.includes('user_id'))).toBe(true)
+  expect(labels.some((l) => l.includes('title'))).toBe(false) // products' column, not orders'
+})
+
 test('no uncaught page errors during the run', () => {
   expect(errors).toEqual([])
 })
