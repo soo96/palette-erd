@@ -19,14 +19,15 @@ type Props = {
   selected: string | null
   onSelect: (t: string | null) => void
   onMove: (t: string, x: number, y: number) => void
+  onMoveGroup: (group: string, start: Layout, dx: number, dy: number) => void
   onFocus: (group: string) => void
   onBackground: () => void
   onColor: (group: string, color: string) => void
 }
 
-type Drag = { kind: 'pan' | 'table' | 'group'; name?: string; sx: number; sy: number; ox: number; oy: number; moved: boolean }
+type Drag = { kind: 'pan' | 'table' | 'group'; name?: string; sx: number; sy: number; ox: number; oy: number; moved: boolean; start: Layout; gx: number; gy: number }
 
-export default function Canvas({ model, layout, view, onView, selected, onSelect, onMove, onFocus, onBackground, onColor }: Props) {
+export default function Canvas({ model, layout, view, onView, selected, onSelect, onMove, onMoveGroup, onFocus, onBackground, onColor }: Props) {
   const drag = useRef<Drag | null>(null)
   const color = Object.fromEntries(model.groups.flatMap((g) => g.tables.map((t) => [t, g.color])))
   const manyAt = (t: string, o: string) =>
@@ -37,7 +38,7 @@ export default function Canvas({ model, layout, view, onView, selected, onSelect
     const tbl = el.closest('[data-table]')?.getAttribute('data-table')
     const grp = el.closest('[data-group]')?.getAttribute('data-group')
     const r = tbl ? layout.tables[tbl] : null
-    drag.current = { kind: tbl ? 'table' : grp ? 'group' : 'pan', name: tbl ?? grp ?? undefined, sx: e.clientX, sy: e.clientY, ox: r ? r.x : view.x, oy: r ? r.y : view.y, moved: false }
+    drag.current = { kind: tbl ? 'table' : grp ? 'group' : 'pan', name: tbl ?? grp ?? undefined, sx: e.clientX, sy: e.clientY, ox: r ? r.x : view.x, oy: r ? r.y : view.y, moved: false, start: layout, gx: e.clientX, gy: e.clientY }
     ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
   }
   const move = (e: React.PointerEvent) => {
@@ -47,6 +48,7 @@ export default function Canvas({ model, layout, view, onView, selected, onSelect
     if (!d.moved && Math.hypot(dx, dy) < 4) return
     d.moved = true
     if (d.kind === 'table') onMove(d.name!, d.ox + dx / view.k, d.oy + dy / view.k)
+    else if (d.kind === 'group') onMoveGroup(d.name!, d.start, (e.clientX - d.gx) / view.k, (e.clientY - d.gy) / view.k)
     else {
       onView({ ...view, x: view.x + (e.clientX - d.sx), y: view.y + (e.clientY - d.sy), anim: false })
       d.sx = e.clientX
@@ -74,7 +76,7 @@ export default function Canvas({ model, layout, view, onView, selected, onSelect
         {model.groups.map((g) => {
           const r = layout.groups[g.name]
           return r && (
-            <g key={g.name} data-group={g.name} style={{ cursor: g.name === UNGROUPED ? 'default' : 'zoom-in' }}>
+            <g key={g.name} data-group={g.name} style={{ cursor: 'grab' }}>
               <rect x={r.x} y={r.y} width={r.w} height={r.h} rx={R_GROUP} fill={g.color} fillOpacity={0.12} stroke={g.color} strokeWidth={1.5} />
               <text x={r.x + 14} y={r.y + 24} fontWeight={600} fill={g.color}>{g.name}</text>
               {g.name !== UNGROUPED && (
