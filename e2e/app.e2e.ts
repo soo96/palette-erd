@@ -163,7 +163,13 @@ test('a shared link gets its own non-overlapping layout', async () => {
 
 test('exports PNG, SVG, .dbml and PostgreSQL', async () => {
   const { page, downloads } = await open()
-  for (const kind of ['svg', 'png', 'dbml', 'pgsql']) { await page.select('select', kind); await sleep(800) }
+  const files: Record<string, string> = { svg: 'diagram.svg', png: 'diagram.png', dbml: 'diagram.dbml', pgsql: 'schema.sql' }
+  for (const kind of Object.keys(files)) {
+    await page.select('select', kind)
+    // the first PostgreSQL export downloads the (large) SQL exporter, so wait for the file instead of a fixed delay
+    const deadline = Date.now() + 30_000
+    while (!fs.existsSync(path.join(downloads, files[kind])) && Date.now() < deadline) await sleep(100)
+  }
   expect(fs.readdirSync(downloads).sort()).toEqual(['diagram.dbml', 'diagram.png', 'diagram.svg', 'schema.sql'])
   expect(fs.readFileSync(path.join(downloads, 'schema.sql'), 'utf8')).toContain('CREATE TABLE')
   expect(fs.readFileSync(path.join(downloads, 'diagram.svg'), 'utf8')).toContain('<svg')
@@ -213,6 +219,18 @@ test('pasting a whole script lays it out immediately (same result as Auto Layout
   const pasted = await positions()
   await clickButton(page, 'Auto Layout'); await sleep(1500)
   expect(await positions()).toBe(pasted)
+})
+
+test('the heavy SQL-dialect library is not downloaded until PostgreSQL export is used', async () => {
+  const { page } = await open()
+  const scriptBytes = () => page.evaluate(() => performance.getEntriesByType('resource').filter((r) => (r as PerformanceResourceTiming).initiatorType === 'script' || r.name.endsWith('.js')).reduce((n, r) => n + ((r as PerformanceResourceTiming).decodedBodySize || 0), 0))
+  const before = await scriptBytes()
+  expect(before).toBeGreaterThan(1_000_000) // app + editor really loaded
+  expect(before).toBeLessThan(8_000_000) // @dbml/core alone is ~15MB
+  await page.select('select', 'pgsql')
+  const deadline = Date.now() + 30_000
+  while ((await scriptBytes()) < before + 10_000_000 && Date.now() < deadline) await sleep(200)
+  expect(await scriptBytes()).toBeGreaterThan(before + 10_000_000) // loaded on demand
 })
 
 test('no uncaught page errors during the run', () => {

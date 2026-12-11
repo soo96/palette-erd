@@ -1,7 +1,5 @@
-import { beforeAll, expect, test } from 'vitest'
-import { ready, parse, setGroupColor, groupColor, PALETTE, UNGROUPED } from './script'
-
-beforeAll(() => ready)
+import { expect, test } from 'vitest'
+import { parse, setGroupColor, groupColor, PALETTE, UNGROUPED } from './script'
 
 const src = `Table a { id int [pk] }
 Table b {
@@ -51,4 +49,37 @@ test('every group gets a distinct valid color, even beyond the palette', () => {
   const colors = Array.from({ length: 40 }, (_, i) => groupColor(i))
   expect(new Set(colors).size).toBe(40)
   for (const c of colors) expect(c).toMatch(/^#[0-9a-f]{6}$/i)
+})
+
+test('inline refs, aliases, composite and many-to-many refs are all read', () => {
+  const inline = parse('Table a { id int [pk] }\nTable b { id int [pk]\n a_id int [ref: > a.id] }').model
+  expect(inline.relationships).toHaveLength(1)
+  const ends = Object.fromEntries(inline.relationships[0] && [inline.relationships[0].from, inline.relationships[0].to].map((e) => [e.table, e])) // end order carries no meaning
+  expect(ends.b).toMatchObject({ field: 'a_id', many: true })
+  expect(ends.a).toMatchObject({ field: 'id', many: false })
+
+  const alias = parse('Table accounts as A { id int [pk] }\nTable b { id int [pk]\n a_id int }\nRef: b.a_id > A.id').model
+  expect([alias.relationships[0].from.table, alias.relationships[0].to.table].sort()).toEqual(['accounts', 'b'])
+
+  const composite = parse('Table a { x int\n y int }\nTable b { x int\n y int }\nRef: b.(x, y) > a.(x, y)').model
+  expect(composite.relationships).toHaveLength(1)
+  expect(composite.relationships[0].from.field).toBe('x')
+
+  const mm = parse('Table a { id int }\nTable b { id int }\nRef: a.id <> b.id').model.relationships[0]
+  expect(mm.from.many && mm.to.many).toBe(true)
+  const oo = parse('Table a { id int }\nTable b { id int }\nRef: a.id - b.id').model.relationships[0]
+  expect(oo.from.many || oo.to.many).toBe(false)
+})
+
+test('syntax errors report a 1-based line and column of the problem', () => {
+  const { errors } = parse('Table a {\n  id int\n}\nTable b {\n  id int [pk\n}\n')
+  expect(errors.length).toBeGreaterThan(0)
+  expect(errors[0].line).toBeGreaterThanOrEqual(5)
+  expect(errors[0].column).toBeGreaterThan(0)
+  expect(errors[0].message).toBeTruthy()
+})
+
+test('a column type keeps its arguments (shown on the card)', () => {
+  const t = parse('Table a { name varchar(20)\n price decimal(10,2) }').model.tables[0]
+  expect(t.fields.map((f) => f.type)).toEqual(['varchar(20)', 'decimal(10,2)'])
 })
