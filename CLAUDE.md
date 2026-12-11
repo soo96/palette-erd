@@ -3,7 +3,7 @@
 Browser-only ERD tool: DBML script in, auto-laid-out diagram out, TableGroups color-coded. Read first: `GLOSSARY.md` (terms), `docs/mvp-spec.md`, `docs/implementation-plan.md`, `docs/adr/0001-script-is-source-of-truth.md`. Use the glossary terms (Script, Table, Relationship, TableGroup, Ungrouped, Group Color, Auto Layout, Pinned Position, Group Focus, Group List).
 
 ## Workflow
-Every change: GitHub issue -> branch `feat/<issue>-<name>` (or `chore/`, `fix/`) -> commit referencing `(#<issue>)` -> push -> PR with `Closes #<issue>` -> squash merge and delete the branch. Open work is tracked in GitHub issues (labels: `phase-2`, `bug`, `chore`, `needs-user`). Do not push to `main` directly.
+Every change: GitHub issue -> branch `feat/<issue>-<name>` (or `chore/`, `fix/`) -> commit referencing `(#<issue>)` -> push -> PR with `Closes #<issue>` -> squash merge and delete the branch. 이슈 제목/본문, 커밋 메시지, PR 제목/본문은 한글로 쓴다. 이슈와 PR 제목 앞에 `[FEAT]`, `[FIX]`, `[CHORE]` 중 하나를 붙인다 (커밋 메시지에는 붙이지 않는다). Open work is tracked in GitHub issues (labels: `phase-2`, `bug`, `chore`, `needs-user`). Do not push to `main` directly.
 
 ## Commands
 `npm run dev` · `npm test` (Vitest) · `npm run lint` (oxlint, must be clean) · `npx tsc -b` · `npm run build`. Run all four (plus `npm run e2e` for UI changes) before a PR; CI runs them too and a PR is merged only when green.
