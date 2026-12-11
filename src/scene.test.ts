@@ -1,6 +1,6 @@
 import { beforeAll, expect, test } from 'vitest'
 import { elkLayout } from './layout'
-import { moveTable, reconcile } from './scene'
+import { groupOrder, moveTable, reconcile } from './scene'
 import { ready, parse } from './script'
 
 beforeAll(() => ready)
@@ -26,4 +26,13 @@ test('dragging re-routes only edges of the moved table and the group follows', a
   const l2 = moveTable(l, m, 'b', l.tables.b.x + 500, l.tables.b.y + 300)
   expect(l2.edges[0].points).not.toEqual(l.edges[0].points)
   expect(l2.groups.g.x + l2.groups.g.w).toBeGreaterThanOrEqual(l2.tables.b.x + l2.tables.b.w)
+})
+
+test('groupOrder follows rows top to bottom, left to right, regardless of script order', () => {
+  const model = parse('Table a { id int }\nTable b { id int }\nTable c { id int }\nTable d { id int }\nTableGroup g1 { a }\nTableGroup g2 { b }\nTableGroup g3 { c }\nTableGroup g4 { d }').model
+  const box = (x: number, y: number, h = 100) => ({ x, y, w: 100, h })
+  // script order g1..g4; layout: g3 top-left, g1 top-right, g4 second row left (a bit lower), g2 second row right
+  const l = { tables: {}, edges: [], groups: { g1: box(300, 0), g2: box(300, 220), g3: box(0, 10), g4: box(0, 230) } }
+  expect(groupOrder(l, model)).toEqual(['g3', 'g1', 'g4', 'g2'])
+  expect(groupOrder({ ...l, groups: {} }, model)).toEqual(['g1', 'g2', 'g3', 'g4'])
 })

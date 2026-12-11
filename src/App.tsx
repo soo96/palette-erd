@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import Canvas, { type View } from './Canvas'
 import { focusTransform } from './geometry'
 import { elkLayout, type Layout } from './layout'
-import { moveTable, reconcile } from './scene'
+import { groupOrder, moveTable, reconcile } from './scene'
 import { buildSvg, download, svgToPng, toPostgres } from './export'
 import { decode, encode, loadLayout, loadSaved, save, saveLayout } from './share'
 import { parse, ready, setGroupColor, UNGROUPED } from './script'
@@ -137,6 +137,10 @@ export default function App() {
   const open = (f?: File) => f && void f.text().then((t) => { setScript(t); setParsedScript(t); setLayout(EMPTY); void elkLayoutSoon() })
   const elkLayoutSoon = () => setTimeout(() => void autoLayout(), 50)
 
+  const orderedGroups = useMemo(() => {
+    const byName = Object.fromEntries(model.groups.map((g) => [g.name, g]))
+    return groupOrder(layout, model).map((n) => byName[n])
+  }, [layout, model])
   const recolor = (g: string, c: string) => setScript((s) => setGroupColor(s, g, c))
 
   return (
@@ -162,7 +166,7 @@ export default function App() {
         {msg && <div className="toast">{msg}</div>}
         <div className="glist">
           <button onClick={() => setListOpen(!listOpen)}>Groups {listOpen ? '▾' : '▸'}</button>
-          {listOpen && model.groups.map((g) => (
+          {listOpen && orderedGroups.map((g) => (
             <div key={g.name} className="gitem">
               {g.name === UNGROUPED
                 ? <span className="dot" style={{ background: g.color }} />

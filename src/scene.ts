@@ -63,3 +63,17 @@ export function moveTable(l: Layout, model: Model, name: string, x: number, y: n
   })
   return n
 }
+
+// Group names in reading order of the layout: rows top to bottom, left to right within a row.
+// A group joins the current row while its top is above the middle of the row's first group.
+export function groupOrder(l: Layout, model: Model): string[] {
+  const gs = model.groups.filter((g) => l.groups[g.name]).map((g) => ({ name: g.name, r: l.groups[g.name] })).sort((a, b) => a.r.y - b.r.y || a.r.x - b.r.x)
+  const rows: typeof gs[] = []
+  for (const g of gs) {
+    const row = rows[rows.length - 1]
+    if (row && g.r.y < row[0].r.y + row[0].r.h / 2) row.push(g)
+    else rows.push([g])
+  }
+  const ordered = rows.flatMap((row) => row.sort((a, b) => a.r.x - b.r.x)).map((g) => g.name)
+  return [...ordered, ...model.groups.map((g) => g.name).filter((n) => !ordered.includes(n))] // groups without a box yet keep script order
+}
