@@ -1,9 +1,9 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import puppeteer, { type Browser, type Page } from 'puppeteer-core'
+import puppeteer, { type Browser, type BrowserContext, type Page } from 'puppeteer-core'
 import { preview, type PreviewServer } from 'vite'
-import { afterAll, beforeAll, expect, test } from 'vitest'
+import { afterAll, afterEach, beforeAll, expect, test } from 'vitest'
 import { encode } from '../src/share'
 
 const URL = 'http://localhost:4173/'
@@ -16,27 +16,46 @@ function chromePath() {
   return found
 }
 
-let server: PreviewServer, browser: Browser, page: Page
+let server: PreviewServer, browser: Browser
 const errors: string[] = []
 const consoleLog: string[] = []
-const downloads = fs.mkdtempSync(path.join(os.tmpdir(), 'palette-erd-dl-'))
+const contexts: BrowserContext[] = []
+const dirs: string[] = []
 
 beforeAll(async () => {
   server = await preview({ preview: { port: 4173, strictPort: true, open: false } })
   browser = await puppeteer.launch({ executablePath: chromePath(), headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage', '--window-size=1400,800'] })
-  page = await browser.newPage()
-  await page.setViewport({ width: 1400, height: 800 })
-  const cdp = await page.createCDPSession()
-  await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads })
-  page.on('pageerror', (e) => errors.push(String(e)))
-  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warn') consoleLog.push(`${m.type()}: ${m.text()}`) })
+})
+
+afterEach(async () => {
+  for (const c of contexts.splice(0)) await c.close()
 })
 
 afterAll(async () => {
   await browser?.close()
   await new Promise((r) => server?.httpServer.close(r))
-  fs.rmSync(downloads, { recursive: true, force: true })
+  for (const d of dirs) fs.rmSync(d, { recursive: true, force: true })
 })
+
+// Every test gets its own browser context: empty localStorage, no state shared with other tests.
+// `seed` is written before the app's first script runs, so there is no navigate/clear/reload race.
+async function open(opts: { seed?: Record<string, string>; hash?: string } = {}) {
+  const ctx = await browser.createBrowserContext()
+  contexts.push(ctx)
+  const page = await ctx.newPage()
+  await page.setViewport({ width: 1400, height: 800 })
+  const downloads = fs.mkdtempSync(path.join(os.tmpdir(), 'palette-erd-dl-'))
+  dirs.push(downloads)
+  const cdp = await page.createCDPSession()
+  await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads, browserContextId: ctx.id })
+  page.on('pageerror', (e) => errors.push(String(e)))
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warn') consoleLog.push(`${m.type()}: ${m.text()}`) })
+  if (opts.seed) await page.evaluateOnNewDocument((kv) => { for (const k in kv) localStorage.setItem(k, kv[k]) }, opts.seed)
+  await page.goto(URL + (opts.hash ? `#s=${opts.hash}` : ''))
+  await page.waitForSelector('[data-table]')
+  await sleep(1500) // first Auto Layout + fit
+  return { page, downloads }
+}
 
 const tableTransform = (p: Page, name: string) => p.$eval(`[data-table="${name}"]`, (e) => e.getAttribute('transform'))
 const viewTransform = (p: Page) => p.$eval('svg > g', (e) => (e as SVGGElement).style.transform)
@@ -51,25 +70,16 @@ async function dragTable(p: Page, name: string, dx: number, dy: number) {
   await p.mouse.up()
 }
 
-async function fresh(p: Page, url = URL) {
-  await p.goto(URL)
-  await p.evaluate(() => localStorage.clear())
-  await p.goto(url)
-  if (url !== URL) await p.reload()
-  await p.waitForSelector('[data-table]')
-  await sleep(1500) // first Auto Layout + fit
-}
-
 test('renders the sample: three tables, two colored groups, one relationship', async () => {
-  await fresh(page)
+  const { page } = await open()
   expect(await page.$$eval('[data-table]', (e) => e.length)).toBe(3)
   expect(await page.$$eval('[data-group]', (e) => e.length)).toBe(2)
-  const fills = await page.$$eval('[data-group] rect', (e) => e.map((r) => r.getAttribute('stroke')))
-  expect(new Set(fills).size).toBe(2)
+  const strokes = await page.$$eval('[data-group] rect', (e) => e.map((r) => r.getAttribute('stroke')))
+  expect(new Set(strokes).size).toBe(2)
 })
 
 test('dragging a table moves it exactly with the pointer', async () => {
-  await fresh(page)
+  const { page } = await open()
   const [x0, y0] = (await tableTransform(page, 'users'))!.match(/-?\d+(\.\d+)?/g)!.map(Number)
   await dragTable(page, 'users', 160, 120)
   const [x1, y1] = (await tableTransform(page, 'users'))!.match(/-?\d+(\.\d+)?/g)!.map(Number)
@@ -79,7 +89,7 @@ test('dragging a table moves it exactly with the pointer', async () => {
 })
 
 test('clicking a group zooms to it and Esc restores the view', async () => {
-  await fresh(page)
+  const { page } = await open()
   const before = await viewTransform(page)
   const pt = await page.$eval('[data-group="sales"] rect', (e) => { const r = e.getBoundingClientRect(); return { x: r.x + 100, y: r.y + r.height - 6 } })
   await page.mouse.click(pt.x, pt.y)
@@ -91,7 +101,7 @@ test('clicking a group zooms to it and Esc restores the view', async () => {
 })
 
 test('dragged positions survive a reload; Auto Layout resets them (and that is saved too)', async () => {
-  await fresh(page)
+  const { page } = await open()
   await dragTable(page, 'users', 200, 160)
   const dragged = await tableTransform(page, 'users')
   await sleep(600) // save debounce
@@ -107,7 +117,7 @@ test('dragged positions survive a reload; Auto Layout resets them (and that is s
 
 test('a shared link gets its own non-overlapping layout', async () => {
   const script = 'Table a { id int [pk] }\nTable b { id int [pk]\n a_id int }\nTable c { id int [pk]\n a_id int }\nRef: b.a_id > a.id\nRef: c.a_id > a.id\nTableGroup g { a\n b\n c }\n'
-  await fresh(page, `${URL}#s=${await encode(script)}`)
+  const { page } = await open({ hash: await encode(script) })
   await page.waitForFunction(() => document.querySelectorAll('[data-table]').length === 3)
   const r = await page.$$eval('[data-table]', (es) => es.map((e) => { const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height] }))
   const overlap = r.some((a, i) => r.slice(i + 1).some((c) => a[0] < c[0] + c[2] && c[0] < a[0] + a[2] && a[1] < c[1] + c[3] && c[1] < a[1] + a[3]))
@@ -116,7 +126,7 @@ test('a shared link gets its own non-overlapping layout', async () => {
 })
 
 test('exports PNG, SVG, .dbml and PostgreSQL', async () => {
-  await fresh(page)
+  const { page, downloads } = await open()
   for (const kind of ['svg', 'png', 'dbml', 'pgsql']) { await page.select('select', kind); await sleep(800) }
   expect(fs.readdirSync(downloads).sort()).toEqual(['diagram.dbml', 'diagram.png', 'diagram.svg', 'schema.sql'])
   expect(fs.readFileSync(path.join(downloads, 'schema.sql'), 'utf8')).toContain('CREATE TABLE')
@@ -129,10 +139,8 @@ test('100 tables / 10 groups lay out and render in reasonable time without overl
   for (let g = 0; g < 10; g++) for (let i = 0; i < 10; i++) s += `Table t${g}_${i} {\n id int [pk]\n ref_id int\n}\n`
   for (let g = 0; g < 10; g++) { for (let i = 1; i < 10; i++) s += `Ref: t${g}_${i}.ref_id > t${g}_${i - 1}.id\n`; if (g) s += `Ref: t${g}_0.ref_id > t${g - 1}_0.id\n` }
   for (let g = 0; g < 10; g++) s += `TableGroup g${g} {\n${Array.from({ length: 10 }, (_, i) => `t${g}_${i}`).join('\n')}\n}\n`
-  await page.goto(URL)
-  await page.evaluate((t) => { localStorage.clear(); localStorage.setItem('palette-erd:script', t) }, s)
   const t0 = Date.now()
-  await page.reload()
+  const { page } = await open({ seed: { 'palette-erd:script': s } })
   try {
     await page.waitForFunction(() => document.querySelectorAll('[data-table]').length === 100)
   } catch (e) {
@@ -145,7 +153,6 @@ test('100 tables / 10 groups lay out and render in reasonable time without overl
     }))
     throw new Error(`100 tables never appeared: ${JSON.stringify(info)}\nconsole: ${consoleLog.slice(-10).join(' | ')}\n${e}`)
   }
-  await sleep(1500)
   expect(Date.now() - t0).toBeLessThan(10_000) // generous: catches regressions, not noise
   const groups = await page.$$eval('[data-group] rect', (es) => es.map((e) => { const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height] }))
   expect(groups).toHaveLength(10)
