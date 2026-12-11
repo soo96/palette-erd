@@ -1,5 +1,5 @@
 import ELK from 'elkjs/lib/elk.bundled.js'
-import type { Model } from './script'
+import type { Model, Table } from './script'
 
 export type Rect = { x: number; y: number; w: number; h: number }
 export type Layout = {
@@ -11,6 +11,14 @@ export type Layout = {
 export const CARD_W = 180
 export const ROW_H = 22
 export const HEAD_H = 30
+// Card width from its text (no DOM, so layout stays testable): wide glyphs (CJK) count double.
+// ponytail: char-count estimate for system-ui 14px bold header / 12px rows; swap for real text measurement if it drifts.
+const units = (s: string) => [...s].reduce((n, c) => n + ((c.codePointAt(0) ?? 0) >= 0x1100 ? 2 : 1), 0)
+export function cardWidth(t: Table): number {
+  const head = units(t.name) * 8.6 + 28
+  const rows = Math.max(0, ...t.fields.map((f) => units(f.name) * 6.9 + units(f.type) * 6.6 + (f.pk ? 22 : 0) + 44))
+  return Math.min(480, Math.max(CARD_W, Math.ceil(Math.max(head, rows))))
+}
 export const cardHeight = (fields: number) => HEAD_H + fields * ROW_H + 6
 
 // ponytail: placeholder grid per group, replaced by ELK in M2
@@ -67,7 +75,7 @@ export async function elkLayout(model: Model): Promise<Layout> {
     children: model.groups.map((g) => ({
       id: `group:${g.name}`,
       layoutOptions: { ...OPTS, 'elk.padding': PAD },
-      children: g.tables.map((n) => ({ id: n, width: CARD_W, height: cardHeight(byName[n].fields.length) })),
+      children: g.tables.map((n) => ({ id: n, width: cardWidth(byName[n]), height: cardHeight(byName[n].fields.length) })),
     })),
     edges,
   } as any)
