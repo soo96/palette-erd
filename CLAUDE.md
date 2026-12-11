@@ -15,6 +15,7 @@ Every change: GitHub issue -> branch `feat/<issue>-<name>` (or `chore/`, `fix/`)
 - `scene.ts`: pure layout updates: `reconcile` (keep positions, place new tables next to a neighbor, re-route stale edges by `sig`), `moveTable`. Group boxes are always derived from their tables' bounding box.
 - `geometry.ts`: `roundedPath`, `endMarker` (crow's foot), `routeEdge` (cheap, used while dragging), `routeAround` (A* around cards; `refine()` swaps rough routes after a drag), `focusTransform`.
 - `search.ts`: `search(model, query)` ranks table and column matches (prefix before substring); `App.tsx` shows them under the toolbar and zooms to the picked table.
+- `Minimap.tsx`: 오른쪽 아래 미니맵(그룹 상자 + 보이는 영역), 클릭/드래그로 이동.
 - `Canvas.tsx`: SVG render, pan/zoom, drag, Group Focus clicks. `App.tsx`: state, toolbar, Group List, first-load flow. `Editor.tsx`: Monaco. `export.ts`, `share.ts`: exports, URL hash, localStorage (script and layout).
 
 ## Gotchas

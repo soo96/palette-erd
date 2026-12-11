@@ -246,6 +246,16 @@ test('searching a column name lists it; picking it zooms to that table', async (
   expect(await page.$eval('input[aria-label="Search"]', (i) => (i as HTMLInputElement).value)).toBe('')
 })
 
+test('미니맵: 그룹 수만큼 상자가 있고, 클릭하면 보이는 영역이 이동한다', async () => {
+  const { page } = await open()
+  expect(await page.$$eval('[data-minimap] rect:not([data-viewport])', (e) => e.length)).toBe(2)
+  const before = await viewTransform(page)
+  const pt = await page.$eval('[data-minimap]', (e) => { const r = e.getBoundingClientRect(); return { x: r.x + 10, y: r.y + 10 } })
+  await page.mouse.click(pt.x, pt.y)
+  await sleep(300)
+  expect(await viewTransform(page)).not.toBe(before)
+})
+
 test('no uncaught page errors during the run', () => {
   expect(errors).toEqual([])
 })

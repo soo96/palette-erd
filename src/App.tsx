@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import Canvas, { type View } from './Canvas'
 import { focusTransform } from './geometry'
 import { search } from './search'
+import Minimap from './Minimap'
 import { elkLayout, type Layout } from './layout'
 import { groupOrder, moveGroup, moveTable, reconcile, refine } from './scene'
 import { buildSvg, download, svgToPng, toPostgres } from './export'
@@ -114,6 +115,14 @@ export default function App() {
     setBefore((b) => b ?? view)
     setView({ ...focusTransform(r, box.width, box.height), anim: true })
   }
+  const [size, setSize] = useState({ w: 800, h: 600 })
+  useEffect(() => {
+    const el = canvasRef.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
   const [query, setQuery] = useState('')
   const hits = useMemo(() => search(model, query), [model, query])
   const goTo = (table: string) => {
@@ -233,6 +242,7 @@ export default function App() {
           onMoveGroup={(g, start, dx, dy) => setLayout(moveGroup(start, model, g, dx, dy))}
           onFocus={focus} onBackground={() => { setSelected(null); restore() }} onColor={recolor}
         />
+        <Minimap model={model} layout={layout} view={view} size={size} onView={setView} />
       </div>
     </div>
   )
