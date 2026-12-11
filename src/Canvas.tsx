@@ -3,7 +3,7 @@ import type { Model } from './script'
 import { UNGROUPED } from './script'
 import type { Layout } from './layout'
 import { HEAD_H, ROW_H } from './layout'
-import { endMarker, roundedPath } from './geometry'
+import { endMarker, roundedPath, routeEdge } from './geometry'
 
 export const R_CARD = 8
 export const R_GROUP = 16
@@ -20,6 +20,8 @@ type Props = {
   onSelect: (t: string | null) => void
   onMove: (t: string, x: number, y: number) => void
   onMoveGroup: (group: string, start: Layout, dx: number, dy: number) => void
+  collapsed: Set<string>
+  onToggle: (group: string) => void
   onDragStart: () => void
   onDragEnd: () => void
   onFocus: (group: string) => void
@@ -29,9 +31,13 @@ type Props = {
 
 type Drag = { kind: 'pan' | 'table' | 'group'; name?: string; sx: number; sy: number; ox: number; oy: number; moved: boolean; start: Layout; gx: number; gy: number }
 
-export default function Canvas({ model, layout, view, onView, selected, onSelect, onMove, onMoveGroup, onDragStart, onDragEnd, onFocus, onBackground, onColor }: Props) {
+export default function Canvas({ model, layout, view, onView, selected, onSelect, onMove, onMoveGroup, collapsed, onToggle, onDragStart, onDragEnd, onFocus, onBackground, onColor }: Props) {
   const drag = useRef<Drag | null>(null)
   const color = Object.fromEntries(model.groups.flatMap((g) => g.tables.map((t) => [t, g.color])))
+  // 접힌 그룹은 이름과 테이블 수만 보이는 작은 상자가 되고, 그 안 테이블의 관계선은 상자에 붙는다.
+  const groupOf = Object.fromEntries(model.groups.flatMap((g) => g.tables.map((t) => [t, g.name])))
+  const box = (g: string) => { const r = layout.groups[g]; return { x: r.x, y: r.y, w: Math.min(r.w, 230), h: 56 } }
+  const seen = new Set<string>()
   const manyAt = (t: string, o: string) =>
     model.relationships.some((r) => (r.from.table === t && r.to.table === o && r.from.many) || (r.to.table === t && r.from.table === o && r.to.many))
 
@@ -78,12 +84,18 @@ export default function Canvas({ model, layout, view, onView, selected, onSelect
     <svg onPointerDown={down} onPointerMove={move} onPointerUp={up} onWheel={wheel}>
       <g style={{ transform: `translate(${view.x}px,${view.y}px) scale(${view.k})`, transformOrigin: '0 0', transition: view.anim ? 'transform .4s ease' : 'none' }}>
         {model.groups.map((g) => {
-          const r = layout.groups[g.name]
-          return r && (
-            <g key={g.name} data-group={g.name} style={{ cursor: 'grab' }}>
-              <rect x={r.x} y={r.y} width={r.w} height={r.h} rx={R_GROUP} fill={g.color} fillOpacity={0.12} stroke={g.color} strokeWidth={1.5} />
+          const full = layout.groups[g.name]
+          if (!full) return null
+          const off = collapsed.has(g.name)
+          const r = off ? box(g.name) : full
+          return (
+            <g key={g.name} data-group={g.name} data-collapsed={off || undefined} style={{ cursor: 'grab' }}>
+              <rect x={r.x} y={r.y} width={r.w} height={r.h} rx={R_GROUP} fill={g.color} fillOpacity={off ? 0.3 : 0.12} stroke={g.color} strokeWidth={1.5} />
               <text x={r.x + 14} y={r.y + 24} fontWeight={600} fill={g.color}>{g.name}</text>
-              {g.name !== UNGROUPED && (
+              {off && <text x={r.x + 14} y={r.y + 44} fontSize={12} fill="var(--fg)" opacity={0.7}>{g.tables.length} {g.tables.length === 1 ? 'table' : 'tables'}</text>}
+              <text data-toggle={g.name} x={r.x + r.w - 26} y={r.y + 25} fontSize={16} fill={g.color} style={{ cursor: 'pointer' }}
+                onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onClick={() => onToggle(g.name)}>{off ? '▸' : '▾'}</text>
+              {!off && g.name !== UNGROUPED && (
                 <foreignObject x={r.x + 22 + g.name.length * 8} y={r.y + 10} width={18} height={18} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
                   <input type="color" className="swatch" value={g.color.length === 7 ? g.color : '#888888'} onChange={(e) => onColor(g.name, e.target.value)} title="Group color" />
                 </foreignObject>
@@ -92,20 +104,24 @@ export default function Canvas({ model, layout, view, onView, selected, onSelect
           )
         })}
         {layout.edges.map((e) => {
-          const p = e.points, n = p.length
+          const ca = collapsed.has(groupOf[e.from]), cb = collapsed.has(groupOf[e.to])
+          if (ca && cb && groupOf[e.from] === groupOf[e.to]) return null // 접힌 그룹 안의 관계선
+          if ((ca || cb) && seen.has(`${ca ? groupOf[e.from] : e.from}>${cb ? groupOf[e.to] : e.to}`)) return null // 같은 상자 사이의 중복
+          if (ca || cb) seen.add(`${ca ? groupOf[e.from] : e.from}>${cb ? groupOf[e.to] : e.to}`)
+          const p = ca || cb ? routeEdge(ca ? box(groupOf[e.from]) : layout.tables[e.from], cb ? box(groupOf[e.to]) : layout.tables[e.to]) : e.points, n = p.length
           if (n < 2) return null
           const on = !selected || e.from === selected || e.to === selected
           return (
             <g key={e.from + e.to} fill="none" stroke="var(--fg)" strokeOpacity={selected ? (on ? 0.9 : 0.12) : 0.55} strokeWidth={selected && on ? 2.2 : 1.5} pointerEvents="none">
               <path d={roundedPath(p, R_EDGE)} />
-              <path d={endMarker(p[0], p[1], manyAt(e.from, e.to))} />
-              <path d={endMarker(p[n - 1], p[n - 2], manyAt(e.to, e.from))} />
+              {!ca && <path d={endMarker(p[0], p[1], manyAt(e.from, e.to))} />}
+              {!cb && <path d={endMarker(p[n - 1], p[n - 2], manyAt(e.to, e.from))} />}
             </g>
           )
         })}
         {model.tables.map((t) => {
           const r = layout.tables[t.name]
-          if (!r) return null
+          if (!r || collapsed.has(groupOf[t.name])) return null
           return (
             <g key={t.name} data-table={t.name} transform={`translate(${r.x} ${r.y})`} style={{ cursor: 'grab' }}>
               <clipPath id={`c-${t.name}`}><rect width={r.w} height={r.h} rx={R_CARD} /></clipPath>

@@ -273,6 +273,21 @@ test('테이블 드래그를 실행 취소/다시 실행한다 (버튼과 단축
   expect(await tableTransform(page, 'users')).toBe(t0)
 })
 
+test('그룹을 접으면 테이블이 숨겨지고 상자에 테이블 수가 보이며, 펼치면 돌아온다', async () => {
+  const { page } = await open()
+  const tables = () => page.$$eval('[data-table]', (e) => e.length)
+  const n = await tables()
+  expect(n).toBe(3)
+  await page.click('[data-toggle="sales"]')
+  await sleep(200)
+  const left = await tables()
+  expect(left).toBeLessThan(n)
+  expect(await page.$eval('[data-group="sales"]', (e) => e.getAttribute('data-collapsed') !== null && /tables/.test(e.textContent ?? ''))).toBe(true)
+  await page.click('[data-toggle="sales"]')
+  await sleep(200)
+  expect(await tables()).toBe(n)
+})
+
 test('no uncaught page errors during the run', () => {
   expect(errors).toEqual([])
 })
