@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import puppeteer, { type Browser, type BrowserContext, type Page } from 'puppeteer-core'
+import puppeteer, { type Browser, type BrowserContext, type ElementHandle, type Page } from 'puppeteer-core'
 import { preview, type PreviewServer } from 'vite'
 import { afterAll, afterEach, beforeAll, expect, test } from 'vitest'
 import { encode } from '../src/share'
@@ -286,6 +286,18 @@ test('그룹을 접으면 테이블이 숨겨지고 상자에 테이블 수가 �
   await page.click('[data-toggle="sales"]')
   await sleep(200)
   expect(await tables()).toBe(n)
+})
+
+test('Import SQL로 PostgreSQL DDL을 가져오면 Ungrouped 테이블로 자동 배치된다', async () => {
+  const { page, downloads } = await open()
+  const sql = path.join(downloads, 'schema.sql')
+  fs.writeFileSync(sql, 'CREATE TABLE authors (id int PRIMARY KEY);\nCREATE TABLE books (id int PRIMARY KEY, author_id int REFERENCES authors(id));\n')
+  await ((await page.$('input[accept=".sql"]')) as ElementHandle<HTMLInputElement>).uploadFile(sql)
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-table]')].map((e) => e.getAttribute('data-table')).sort().join() === 'authors,books', { timeout: 30_000 })
+  await sleep(1500) // Auto Layout
+  const [a, b] = await Promise.all(['authors', 'books'].map((n) => page.$eval(`[data-table="${n}"]`, (e) => (e as SVGGElement).getBBox().width > 0 && e.getAttribute('transform'))))
+  expect(a).not.toBe(b)
+  expect(await page.$$eval('[data-group]', (es) => es.map((e) => e.getAttribute('data-group')))).toEqual(['Ungrouped'])
 })
 
 test('no uncaught page errors during the run', () => {

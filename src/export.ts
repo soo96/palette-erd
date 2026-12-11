@@ -13,6 +13,11 @@ export async function toPostgres(script: string): Promise<string> {
   return (await import('@dbml/core')).exporter.export(script, 'postgres')
 }
 
+// PostgreSQL DDL -> DBML. The result has no TableGroup, so every Table lands in Ungrouped.
+export async function fromPostgres(sql: string): Promise<string> {
+  return (await import('@dbml/core')).importer.import(sql, 'postgres')
+}
+
 // Standalone SVG of the whole diagram (current style, independent of pan/zoom).
 export function buildSvg(svg: SVGSVGElement, layout: Layout): { text: string; w: number; h: number } {
   const rects = [...Object.values(layout.groups), ...Object.values(layout.tables)]
