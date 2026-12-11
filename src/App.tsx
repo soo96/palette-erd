@@ -5,7 +5,7 @@ import { search } from './search'
 import Minimap from './Minimap'
 import { elkLayout, type Layout } from './layout'
 import { groupOrder, moveGroup, moveTable, reconcile, refine } from './scene'
-import { buildSvg, download, svgToPng, toPostgres } from './export'
+import { buildSvg, download, SQL_DIALECTS, type SqlDialect, svgToPng, toSql } from './export'
 import { decode, encode, loadLayout, loadSaved, save, saveLayout } from './share'
 import { parse, setGroupColor, UNGROUPED } from './script'
 
@@ -174,9 +174,10 @@ export default function App() {
   const exportAs = async (kind: string) => {
     try {
       if (kind === 'dbml') download(new Blob([script], { type: 'text/plain' }), 'diagram.dbml')
-      else if (kind === 'pgsql') {
-        setMsg('Preparing PostgreSQL export…') // first use downloads the SQL exporter (~15MB)
-        try { download(new Blob([await toPostgres(script)], { type: 'text/plain' }), 'schema.sql') } finally { setMsg('') }
+      else if (kind in SQL_DIALECTS) {
+        const d = SQL_DIALECTS[kind as SqlDialect]
+        setMsg(`Preparing ${d.label} export…`) // first use downloads the SQL exporter (~15MB)
+        try { download(new Blob([await toSql(script, kind as SqlDialect)], { type: 'text/plain' }), d.file) } finally { setMsg('') }
       }
       else {
         const { text, w, h } = buildSvg(svgEl(), layout)
@@ -237,7 +238,8 @@ export default function App() {
           <select value="" onChange={(e) => { if (e.target.value) void exportAs(e.target.value) }} title="Export">
             <option value="">Export…</option>
             <option value="png">PNG</option><option value="svg">SVG</option>
-            <option value="dbml">.dbml</option><option value="pgsql">PostgreSQL</option>
+            <option value="dbml">.dbml</option>
+            {Object.entries(SQL_DIALECTS).map(([k, d]) => <option key={k} value={k}>{d.label}</option>)}
           </select>
           <button onClick={share}>Share</button>
           <label className="btn">Open<input type="file" accept=".dbml,.txt" hidden onChange={(e) => open(e.target.files?.[0])} /></label>

@@ -8,9 +8,23 @@ export const download = (blob: Blob, name: string) => {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 
-export async function toPostgres(script: string): Promise<string> {
+// Export menu value -> label, @dbml/core exporter name, file name
+export const SQL_DIALECTS = {
+  pgsql: { label: 'PostgreSQL', name: 'postgres', file: 'schema.sql' },
+  mysql: { label: 'MySQL', name: 'mysql', file: 'schema.mysql.sql' },
+  mssql: { label: 'SQL Server', name: 'mssql', file: 'schema.mssql.sql' },
+} as const
+export type SqlDialect = keyof typeof SQL_DIALECTS
+
+export async function toSql(script: string, dialect: SqlDialect): Promise<string> {
   // @dbml/core (all SQL dialect parsers, ~16MB) is only needed here, so it is loaded on demand
-  return (await import('@dbml/core')).exporter.export(script, 'postgres')
+  const { exporter } = await import('@dbml/core')
+  try {
+    return exporter.export(script, SQL_DIALECTS[dialect].name)
+  } catch (e: any) {
+    // parse errors come as { diags: [{ message }] } without a message of their own
+    throw e?.diags ? new Error(e.diags.map((d: any) => d.message).join('; ')) : e
+  }
 }
 
 // Standalone SVG of the whole diagram (current style, independent of pan/zoom).

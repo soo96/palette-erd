@@ -22,7 +22,7 @@ Every change: GitHub issue -> branch `feat/<issue>-<name>` (or `chore/`, `fix/`)
 ## Gotchas
 - Type check does not catch SVG attribute mistakes (a missing group box once shipped past `tsc`). Look at a real screenshot for rendering changes.
 - `monaco-editor` 0.58 exports map is `./*` -> `esm/vs/*.js`: import `monaco-editor/editor/editor.api`, `monaco-editor/features/register.all`, `monaco-editor/editor/editor.worker?worker`.
-- `@dbml/core` is ~15MB (it bundles every SQL dialect parser). Do not import it statically: only `export.ts` loads it, lazily, for the PostgreSQL exporter. An E2E test guards the first-load script size.
+- `@dbml/core` is ~15MB (it bundles every SQL dialect parser). Do not import it statically: only `export.ts` loads it, lazily, for the SQL exporters (PostgreSQL, MySQL, SQL Server). An E2E test guards the first-load script size.
 - ELK edge points are relative to `edge.container`; `elkLayout` converts them to absolute.
 - `useState` named `history` shadows `window.history`; use `window.history`.
 - Shared links (`#s=...`) must be decoded before the first layout and must not reuse locally saved positions.
