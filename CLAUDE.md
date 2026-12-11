@@ -17,12 +17,12 @@ Every change: GitHub issue -> branch `feat/<issue>-<name>` (or `chore/`, `fix/`)
 - `search.ts`: `search(model, query)` ranks table and column matches (prefix before substring); `App.tsx` shows them under the toolbar and zooms to the picked table.
 - `Minimap.tsx`: 오른쪽 아래 미니맵(그룹 상자 + 보이는 영역), 클릭/드래그로 이동.
 - 그룹 접기: `Canvas` 의 `collapsed`(App 상태, 저장 안 함). 접힌 그룹은 작은 상자가 되고 관계선은 `routeEdge` 로 상자에 붙는다.
-- `Canvas.tsx`: SVG render, pan/zoom, drag, Group Focus clicks. `App.tsx`: state, toolbar, Group List, first-load flow. `Editor.tsx`: Monaco. `export.ts`, `share.ts`: exports, URL hash, localStorage (script and layout).
+- `Canvas.tsx`: SVG render, pan/zoom, drag, Group Focus clicks. `App.tsx`: state, toolbar, Group List, first-load flow. `Editor.tsx`: Monaco. `export.ts`: exports and Import SQL (`fromPostgres`, lazy `@dbml/core` importer; result is all Ungrouped). `share.ts`: URL hash, localStorage (script and layout).
 
 ## Gotchas
 - Type check does not catch SVG attribute mistakes (a missing group box once shipped past `tsc`). Look at a real screenshot for rendering changes.
 - `monaco-editor` 0.58 exports map is `./*` -> `esm/vs/*.js`: import `monaco-editor/editor/editor.api`, `monaco-editor/features/register.all`, `monaco-editor/editor/editor.worker?worker`.
-- `@dbml/core` is ~15MB (it bundles every SQL dialect parser). Do not import it statically: only `export.ts` loads it, lazily, for the SQL exporters (PostgreSQL, MySQL, SQL Server). An E2E test guards the first-load script size.
+- `@dbml/core` is ~15MB (it bundles every SQL dialect parser). Do not import it statically: only `export.ts` loads it, lazily, for the SQL exporters (PostgreSQL, MySQL, SQL Server) and the PostgreSQL importer (Import SQL). An E2E test guards the first-load script size.
 - ELK edge points are relative to `edge.container`; `elkLayout` converts them to absolute.
 - `useState` named `history` shadows `window.history`; use `window.history`.
 - Shared links (`#s=...`) must be decoded before the first layout and must not reuse locally saved positions.

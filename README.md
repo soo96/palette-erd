@@ -8,6 +8,7 @@ Free, browser-only ERD tool: write a schema in DBML, get an auto-arranged diagra
 - Click a group (or pick it in the Group List) to zoom to it; `Esc` returns
 - Drag tables, pan/zoom, click a table to highlight its relationships
 - Export PNG / SVG / `.dbml` / PostgreSQL DDL; share by URL; saved in localStorage
+- Import SQL: a PostgreSQL DDL file (`.sql`) becomes a DBML script; it has no TableGroups, so every table starts in Ungrouped (add `TableGroup`s to the script)
 
 The script is the single source of truth (see `docs/adr/0001-script-is-source-of-truth.md`). Terms: `GLOSSARY.md`. Spec: `docs/mvp-spec.md`.
 
