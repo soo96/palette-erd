@@ -138,7 +138,10 @@ export default function App() {
   const exportAs = async (kind: string) => {
     try {
       if (kind === 'dbml') download(new Blob([script], { type: 'text/plain' }), 'diagram.dbml')
-      else if (kind === 'pgsql') download(new Blob([await toPostgres(script)], { type: 'text/plain' }), 'schema.sql')
+      else if (kind === 'pgsql') {
+        setMsg('Preparing PostgreSQL export…') // first use downloads the SQL exporter (~15MB)
+        try { download(new Blob([await toPostgres(script)], { type: 'text/plain' }), 'schema.sql') } finally { setMsg('') }
+      }
       else {
         const { text, w, h } = buildSvg(svgEl(), layout)
         if (kind === 'svg') download(new Blob([text], { type: 'image/svg+xml' }), 'diagram.svg')
