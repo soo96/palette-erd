@@ -5,7 +5,7 @@ import { search } from './search'
 import Minimap from './Minimap'
 import { elkLayout, type Layout } from './layout'
 import { groupOrder, moveGroup, moveTable, reconcile, refine } from './scene'
-import { buildSvg, download, SQL_DIALECTS, type SqlDialect, svgToPng, toSql } from './export'
+import { buildSvg, download, fromPostgres, SQL_DIALECTS, type SqlDialect, svgToPng, toSql } from './export'
 import { decode, encode, loadLayout, loadSaved, save, saveLayout } from './share'
 import { parse, setGroupColor, UNGROUPED } from './script'
 
@@ -192,7 +192,13 @@ export default function App() {
     await navigator.clipboard.writeText(url).catch(() => {})
     flash('Link copied')
   }
-  const open = (f?: File) => f && void f.text().then((t) => { setScript(t); setParsedScript(t); setLayout(EMPTY); void elkLayoutSoon() })
+  const load = (t: string) => { setScript(t); setParsedScript(t); setLayout(EMPTY); void elkLayoutSoon() }
+  const open = (f?: File) => f && void f.text().then(load)
+  const importSql = async (f?: File) => {
+    if (!f) return
+    setMsg('Importing SQL…') // first use downloads the SQL importer (~15MB)
+    try { load(await fromPostgres(await f.text())); setMsg('') } catch (e: any) { flash(`Import failed: ${e?.diags?.[0]?.message ?? e?.message ?? e}`) }
+  }
   const elkLayoutSoon = () => setTimeout(() => void autoLayout(), 50)
 
   const orderedGroups = useMemo(() => {
@@ -243,6 +249,7 @@ export default function App() {
           </select>
           <button onClick={share}>Share</button>
           <label className="btn">Open<input type="file" accept=".dbml,.txt" hidden onChange={(e) => open(e.target.files?.[0])} /></label>
+          <label className="btn" title="PostgreSQL DDL; imported tables are Ungrouped">Import SQL<input type="file" accept=".sql" hidden onChange={(e) => { void importSql(e.target.files?.[0]); e.target.value = '' }} /></label>
           {before && <button onClick={restore}>Back (Esc)</button>}
         </div>
         {msg && <div className="toast">{msg}</div>}

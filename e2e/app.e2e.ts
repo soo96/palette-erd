@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import puppeteer, { type Browser, type BrowserContext, type Page } from 'puppeteer-core'
+import puppeteer, { type Browser, type BrowserContext, type ElementHandle, type Page } from 'puppeteer-core'
 import { preview, type PreviewServer } from 'vite'
 import { afterAll, afterEach, beforeAll, expect, test } from 'vitest'
 import { encode } from '../src/share'
@@ -309,6 +309,18 @@ test('에디터에서 Ref 안에 `테이블.`을 입력하면 그 테이블의 �
   const labels = await page.$$eval('.suggest-widget.visible .monaco-list-row', (rows) => rows.map((r) => r.getAttribute('aria-label') ?? ''))
   expect(labels.some((l) => l.includes('user_id'))).toBe(true)
   expect(labels.some((l) => l.includes('title'))).toBe(false) // products' column, not orders'
+})
+
+test('Import SQL로 PostgreSQL DDL을 가져오면 Ungrouped 테이블로 자동 배치된다', async () => {
+  const { page, downloads } = await open()
+  const sql = path.join(downloads, 'schema.sql')
+  fs.writeFileSync(sql, 'CREATE TABLE authors (id int PRIMARY KEY);\nCREATE TABLE books (id int PRIMARY KEY, author_id int REFERENCES authors(id));\n')
+  await ((await page.$('input[accept=".sql"]')) as ElementHandle<HTMLInputElement>).uploadFile(sql)
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-table]')].map((e) => e.getAttribute('data-table')).sort().join() === 'authors,books', { timeout: 30_000 })
+  await sleep(1500) // Auto Layout
+  const [a, b] = await Promise.all(['authors', 'books'].map((n) => page.$eval(`[data-table="${n}"]`, (e) => (e as SVGGElement).getBBox().width > 0 && e.getAttribute('transform'))))
+  expect(a).not.toBe(b)
+  expect(await page.$$eval('[data-group]', (es) => es.map((e) => e.getAttribute('data-group')))).toEqual(['Ungrouped'])
 })
 
 test('no uncaught page errors during the run', () => {
