@@ -233,6 +233,19 @@ test('the heavy SQL-dialect library is not downloaded until PostgreSQL export is
   expect(await scriptBytes()).toBeGreaterThan(before + 10_000_000) // loaded on demand
 })
 
+test('searching a column name lists it; picking it zooms to that table', async () => {
+  const { page } = await open()
+  const before = await viewTransform(page)
+  await page.type('input[aria-label="Search"]', 'users')
+  await page.waitForSelector('.hits button')
+  const first = await page.$eval('.hits button', (b) => b.textContent)
+  expect(first).toContain('users')
+  await page.click('.hits button')
+  await sleep(700)
+  expect(await viewTransform(page)).not.toBe(before)
+  expect(await page.$eval('input[aria-label="Search"]', (i) => (i as HTMLInputElement).value)).toBe('')
+})
+
 test('no uncaught page errors during the run', () => {
   expect(errors).toEqual([])
 })

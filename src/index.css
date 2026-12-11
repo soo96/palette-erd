@@ -28,3 +28,10 @@ body{background:var(--bg);color:var(--fg);font:14px system-ui,sans-serif}
 .editor{overflow:hidden}
 .divider{cursor:col-resize;background:var(--border);touch-action:none}
 .divider:hover{background:var(--fg);opacity:.5}
+
+.search{position:absolute;top:64px;left:50%;transform:translateX(-50%);z-index:2;width:260px}
+.search input{width:100%;box-sizing:border-box;padding:6px 10px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:inherit;font:inherit}
+.hits{margin-top:4px;max-height:260px;overflow:auto;background:var(--bg);border:1px solid var(--border);border-radius:10px;box-shadow:0 2px 8px #0002}
+.hits button{display:block;width:100%;text-align:left;border:0;background:none;color:inherit;padding:5px 10px;cursor:pointer;font:inherit}
+.hits button:hover{background:var(--panel)}
+.hits span{opacity:.6}

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import Canvas, { type View } from './Canvas'
 import { focusTransform } from './geometry'
+import { search } from './search'
 import { elkLayout, type Layout } from './layout'
 import { groupOrder, moveGroup, moveTable, reconcile, refine } from './scene'
 import { buildSvg, download, svgToPng, toPostgres } from './export'
@@ -113,6 +114,17 @@ export default function App() {
     setBefore((b) => b ?? view)
     setView({ ...focusTransform(r, box.width, box.height), anim: true })
   }
+  const [query, setQuery] = useState('')
+  const hits = useMemo(() => search(model, query), [model, query])
+  const goTo = (table: string) => {
+    const r = layout.tables[table]
+    const box = canvasRef.current?.getBoundingClientRect()
+    if (!r || !box) return
+    setSelected(table)
+    setBefore((b) => b ?? view)
+    setView({ ...focusTransform(r, box.width, box.height, 120, 1.5), anim: true })
+    setQuery('')
+  }
   const restore = () => {
     if (before) setView({ ...before, anim: true })
     setBefore(null)
@@ -179,6 +191,14 @@ export default function App() {
         onDoubleClick={() => setPanel((p) => ({ ...p, hidden: true }))}
       />
       <div className="canvas" ref={canvasRef}>
+        <div className="search">
+          <input value={query} placeholder="Search tables and columns" aria-label="Search"
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && hits[0]) goTo(hits[0].table); if (e.key === 'Escape') { setQuery(''); e.stopPropagation() } }} />
+          {hits.length > 0 && <div className="hits">{hits.map((h) => (
+            <button key={h.table + '.' + (h.field ?? '')} onClick={() => goTo(h.table)}>{h.table}{h.field && <span>.{h.field}</span>}</button>
+          ))}</div>}
+        </div>
         <div className="toolbar">
           <button onClick={() => setPanel((p) => ({ ...p, hidden: !p.hidden }))} title="Show or hide the editor">{panel.hidden ? 'Show editor' : 'Hide editor'}</button>
           <button onClick={autoLayout}>Auto Layout</button>
