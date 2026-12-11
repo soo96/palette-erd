@@ -1,4 +1,3 @@
-import { loadCore } from './script'
 import type { Layout } from './layout'
 
 export const download = (blob: Blob, name: string) => {
@@ -10,7 +9,8 @@ export const download = (blob: Blob, name: string) => {
 }
 
 export async function toPostgres(script: string): Promise<string> {
-  return (await loadCore()).exporter.export(script, 'postgres')
+  // @dbml/core (all SQL dialect parsers, ~16MB) is only needed here, so it is loaded on demand
+  return (await import('@dbml/core')).exporter.export(script, 'postgres')
 }
 
 // Standalone SVG of the whole diagram (current style, independent of pan/zoom).

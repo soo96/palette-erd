@@ -5,7 +5,7 @@ import { elkLayout, type Layout } from './layout'
 import { groupOrder, moveGroup, moveTable, reconcile, refine } from './scene'
 import { buildSvg, download, svgToPng, toPostgres } from './export'
 import { decode, encode, loadLayout, loadSaved, save, saveLayout } from './share'
-import { parse, ready, setGroupColor, UNGROUPED } from './script'
+import { parse, setGroupColor, UNGROUPED } from './script'
 
 const SAMPLE = `Table users {
   id int [pk]
@@ -52,9 +52,7 @@ export default function App() {
     if (HASH) void decode(HASH).then((t) => { setScript(t); setParsedScript(t) }).catch(() => {}).finally(() => setHashPending(false))
   }, [])
   const savedLayout = useRef<Layout | null>(HASH ? null : loadLayout()) // a shared script must not inherit our positions
-  const [loaded, setLoaded] = useState(false)
-  useEffect(() => { void ready.then(() => setLoaded(true)) }, [])
-  const { model, errors } = useMemo(() => parse(parsedScript), [parsedScript, loaded]) // eslint-disable-line
+  const { model, errors } = useMemo(() => parse(parsedScript), [parsedScript])
   const modelRef = useRef(model)
   useEffect(() => { modelRef.current = model }, [model])
   const [layout, setLayout] = useState<Layout>(() => reconcile(EMPTY, model))
@@ -86,14 +84,14 @@ export default function App() {
   }
   const booted = useRef(false)
   useEffect(() => {
-    if (!loaded || hashPending || errors.length) return
+    if (hashPending || errors.length) return
     const known = model.tables.filter((t) => layout.tables[t.name]).length
     setLayout((l) => reconcile(l, model)) // eslint-disable-line -- shows tables right away, near their neighbors
     // Most tables are new (a pasted script): lay everything out (undoable) instead of stacking them one by one.
     if (booted.current && model.tables.length >= 3 && known < model.tables.length / 2) void autoLayout()
   }, [model]) // eslint-disable-line
   useEffect(() => { // first load: restore saved positions, otherwise Auto Layout
-    if (!loaded || hashPending || errors.length || booted.current) return
+    if (hashPending || errors.length || booted.current) return
     booted.current = true
     const saved = savedLayout.current
     if (saved && Object.keys(saved.tables).length) {
@@ -101,7 +99,7 @@ export default function App() {
       setLayout(l)
       fit(l)
     } else void elkLayout(modelRef.current).then((n) => { const l = reconcile(n, modelRef.current); setLayout(l); fit(l) })
-  }, [loaded, hashPending]) // eslint-disable-line
+  }, [hashPending]) // eslint-disable-line
   useEffect(() => { // persist positions (debounced); only once the first layout is settled
     if (!booted.current || !Object.keys(layout.tables).length) return
     const t = setTimeout(() => saveLayout(layout), 300)

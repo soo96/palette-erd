@@ -1,8 +1,4 @@
-// ponytail: @dbml/core bundles every SQL dialect parser (~15MB); loaded lazily so the UI shell paints first.
-// Slimming it (e.g. @dbml/parse directly) is an M6 perf item.
-let core: typeof import('@dbml/core') | null = null
-export const ready: Promise<void> = import('@dbml/core').then((m) => { core = m })
-export const loadCore = () => ready.then(() => core!)
+import { Compiler, DEFAULT_ENTRY, MemoryProjectLayout } from '@dbml/parse'
 
 export type Field = { name: string; type: string; pk: boolean }
 export type Table = { name: string; fields: Field[] }
@@ -29,34 +25,26 @@ export function groupColor(i: number): string {
 
 const empty: Model = { tables: [], relationships: [], groups: [] }
 
+// Parses with @dbml/parse directly (the SQL-dialect parsers in @dbml/core are not needed for reading DBML).
 export function parse(text: string): { model: Model; errors: ScriptError[] } {
-  if (!core) return { model: empty, errors: [] }
-  let db
-  try {
-    db = new core.Parser().parse(text, 'dbmlv2').normalize()
-  } catch (e: any) {
-    const diags: any[] = e?.diags ?? []
-    const errors = diags.length
-      ? diags.map((d) => ({ message: d.message, line: d.location?.start.line ?? 1, column: d.location?.start.column ?? 1 }))
-      : [{ message: String(e?.message ?? e), line: 1, column: 1 }]
-    return { model: empty, errors }
-  }
-  const tableName = (id: number) => db.tables[id].name
-  const tables = Object.values<any>(db.tables).map((t) => ({
+  const layout = new MemoryProjectLayout()
+  layout.setSource(DEFAULT_ENTRY, text)
+  const compiler = new Compiler(layout)
+  const diags = compiler.parse.errors(DEFAULT_ENTRY) as readonly { diagnostic: string; start: number }[]
+  if (diags.length) return { model: empty, errors: diags.map((d) => ({ message: d.diagnostic, ...lineCol(text, d.start) })) }
+  const db: any = compiler.parse.rawDb(DEFAULT_ENTRY)
+  const tables: Table[] = db.tables.map((t: any) => ({
     name: t.name as string,
-    fields: t.fieldIds.map((id: number) => ({ name: db.fields[id].name, type: db.fields[id].type.type_name, pk: !!db.fields[id].pk })),
+    fields: t.fields.map((f: any) => ({ name: f.name, type: f.type.type_name, pk: !!f.pk })),
   }))
-  const relationships = Object.values<any>(db.refs).map((r) => {
-    const [a, b] = r.endpointIds.map((id: number) => db.endpoints[id])
-    const ep = (e: any): Endpoint => ({ table: tableName(db.fields[e.fieldIds[0]].tableId), field: db.fields[e.fieldIds[0]].name, many: e.relation === '*' })
-    return { from: ep(a), to: ep(b) }
-  })
+  const ep = (e: any): Endpoint => ({ table: e.tableName, field: e.fieldNames[0], many: e.relation === '*' })
+  const relationships: Relationship[] = db.refs.map((r: any) => ({ from: ep(r.endpoints[0]), to: ep(r.endpoints[1]) }))
   const errors: ScriptError[] = []
   const seen = new Map<string, string>()
-  const groups = Object.values<any>(db.tableGroups).map((g, i) => {
-    const names: string[] = g.tableIds.map(tableName)
+  const groups: Group[] = db.tableGroups.map((g: any, i: number) => {
+    const names: string[] = g.tables.map((t: any) => t.name)
     for (const n of names) {
-      if (seen.has(n)) errors.push({ message: `Table "${n}" is in two TableGroups ("${seen.get(n)}" and "${g.name}")`, line: lineOf(text, g.name), column: 1 })
+      if (seen.has(n)) errors.push({ message: `Table "${n}" is in two TableGroups ("${seen.get(n)}" and "${g.name}")`, line: g.token?.start?.line ?? 1, column: 1 })
       else seen.set(n, g.name)
     }
     return { name: g.name as string, color: (g.color as string) ?? groupColor(i), tables: names }
@@ -66,10 +54,11 @@ export function parse(text: string): { model: Model; errors: ScriptError[] } {
   return { model: { tables, relationships, groups }, errors }
 }
 
-function lineOf(text: string, group: string) {
-  const i = text.split('\n').findIndex((l) => new RegExp(`^\\s*TableGroup\\s+${esc(group)}\\b`).test(l))
-  return i < 0 ? 1 : i + 1
+function lineCol(text: string, offset: number) {
+  const before = text.slice(0, offset).split('\n')
+  return { line: before.length, column: before[before.length - 1].length + 1 }
 }
+
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // Rewrites the [color: ...] on the group header, or adds one. ponytail: regex on the header line, no AST positions available.

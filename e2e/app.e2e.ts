@@ -215,6 +215,16 @@ test('pasting a whole script lays it out immediately (same result as Auto Layout
   expect(await positions()).toBe(pasted)
 })
 
+test('the heavy SQL-dialect library is not downloaded until PostgreSQL export is used', async () => {
+  const { page } = await open()
+  const scriptBytes = () => page.evaluate(() => performance.getEntriesByType('resource').filter((r) => (r as PerformanceResourceTiming).initiatorType === 'script' || r.name.endsWith('.js')).reduce((n, r) => n + ((r as PerformanceResourceTiming).decodedBodySize || 0), 0))
+  const before = await scriptBytes()
+  expect(before).toBeGreaterThan(1_000_000) // app + editor really loaded
+  expect(before).toBeLessThan(8_000_000) // @dbml/core alone is ~15MB
+  await page.select('select', 'pgsql'); await sleep(2500)
+  expect(await scriptBytes()).toBeGreaterThan(before + 10_000_000) // loaded on demand
+})
+
 test('no uncaught page errors during the run', () => {
   expect(errors).toEqual([])
 })
