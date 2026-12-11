@@ -256,6 +256,23 @@ test('미니맵: 그룹 수만큼 상자가 있고, 클릭하면 보이는 영�
   expect(await viewTransform(page)).not.toBe(before)
 })
 
+test('테이블 드래그를 실행 취소/다시 실행한다 (버튼과 단축키)', async () => {
+  const { page } = await open()
+  const t0 = await tableTransform(page, 'users')
+  await dragTable(page, 'users', 160, 120)
+  const t1 = await tableTransform(page, 'users')
+  expect(t1).not.toBe(t0)
+  await page.evaluate(() => [...document.querySelectorAll('.toolbar button')].find((b) => b.textContent === 'Undo')!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+  await sleep(200)
+  expect(await tableTransform(page, 'users')).toBe(t0)
+  await page.keyboard.down('Control'); await page.keyboard.down('Shift'); await page.keyboard.press('KeyZ'); await page.keyboard.up('Shift'); await page.keyboard.up('Control')
+  await sleep(200)
+  expect(await tableTransform(page, 'users')).toBe(t1)
+  await page.keyboard.down('Control'); await page.keyboard.press('KeyZ'); await page.keyboard.up('Control')
+  await sleep(200)
+  expect(await tableTransform(page, 'users')).toBe(t0)
+})
+
 test('no uncaught page errors during the run', () => {
   expect(errors).toEqual([])
 })
