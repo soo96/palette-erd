@@ -6,7 +6,7 @@ export type Rect = { x: number; y: number; w: number; h: number }
 export type Layout = {
   groups: Record<string, Rect>
   tables: Record<string, Rect>
-  edges: { from: string; to: string; points: { x: number; y: number }[]; sig?: string }[]
+  edges: { from: string; to: string; points: { x: number; y: number }[]; sig?: string; rough?: boolean }[]
 }
 
 export const CARD_W = 180

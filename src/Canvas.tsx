@@ -20,6 +20,7 @@ type Props = {
   onSelect: (t: string | null) => void
   onMove: (t: string, x: number, y: number) => void
   onMoveGroup: (group: string, start: Layout, dx: number, dy: number) => void
+  onDragEnd: () => void
   onFocus: (group: string) => void
   onBackground: () => void
   onColor: (group: string, color: string) => void
@@ -27,7 +28,7 @@ type Props = {
 
 type Drag = { kind: 'pan' | 'table' | 'group'; name?: string; sx: number; sy: number; ox: number; oy: number; moved: boolean; start: Layout; gx: number; gy: number }
 
-export default function Canvas({ model, layout, view, onView, selected, onSelect, onMove, onMoveGroup, onFocus, onBackground, onColor }: Props) {
+export default function Canvas({ model, layout, view, onView, selected, onSelect, onMove, onMoveGroup, onDragEnd, onFocus, onBackground, onColor }: Props) {
   const drag = useRef<Drag | null>(null)
   const color = Object.fromEntries(model.groups.flatMap((g) => g.tables.map((t) => [t, g.color])))
   const manyAt = (t: string, o: string) =>
@@ -58,6 +59,7 @@ export default function Canvas({ model, layout, view, onView, selected, onSelect
   const up = () => {
     const d = drag.current
     drag.current = null
+    if (d?.moved && d.kind !== 'pan') onDragEnd()
     if (!d || d.moved) return
     if (d.kind === 'table') onSelect(selected === d.name ? null : d.name!)
     else if (d.kind === 'group' && d.name !== UNGROUPED) onFocus(d.name!)
