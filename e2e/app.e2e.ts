@@ -160,6 +160,25 @@ test('100 tables / 10 groups lay out and render in reasonable time without overl
   expect(overlap).toBe(false)
 })
 
+test('pasting a whole script lays it out immediately (same result as Auto Layout)', async () => {
+  let s = ''
+  for (let g = 0; g < 3; g++) for (let i = 0; i < 5; i++) s += `Table p${g}_${i} {\n  id int [pk]\n  ref_id int\n}\n`
+  for (let g = 0; g < 3; g++) for (let i = 1; i < 5; i++) s += `Ref: p${g}_${i}.ref_id > p${g}_${i - 1}.id\n`
+  for (let g = 0; g < 3; g++) s += `TableGroup pg${g} {\n${Array.from({ length: 5 }, (_, i) => `p${g}_${i}`).join('\n')}\n}\n`
+  const { page } = await open()
+  const positions = () => page.$$eval('[data-table]', (es) => es.map((e) => `${e.getAttribute('data-table')}=${e.getAttribute('transform')}`).sort().join('|'))
+  await page.click('.monaco-editor')
+  await page.keyboard.down(process.platform === 'darwin' ? 'Meta' : 'Control')
+  await page.keyboard.press('a')
+  await page.keyboard.up(process.platform === 'darwin' ? 'Meta' : 'Control')
+  await page.keyboard.sendCharacter(s) // one input event, like a paste
+  await page.waitForFunction(() => document.querySelectorAll('[data-table]').length === 15)
+  await sleep(2500) // debounce + ELK
+  const pasted = await positions()
+  await clickButton(page, 'Auto Layout'); await sleep(1500)
+  expect(await positions()).toBe(pasted)
+})
+
 test('no uncaught page errors during the run', () => {
   expect(errors).toEqual([])
 })
