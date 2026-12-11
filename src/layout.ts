@@ -1,4 +1,5 @@
 import ELK from 'elkjs/lib/elk.bundled.js'
+import { packGroup } from './pack'
 import type { Model, Table } from './script'
 
 export type Rect = { x: number; y: number; w: number; h: number }
@@ -45,56 +46,88 @@ export function gridLayout(model: Model): Layout {
 
 export const sigOf = (l: Layout, a: string, b: string) => JSON.stringify([l.tables[a], l.tables[b]])
 
-const PAD = '[top=40,left=20,bottom=20,right=20]'
-const OPTS = {
+const PAD = { top: 40, side: 20, bottom: 20 }
+const FLOW = {
   'elk.algorithm': 'layered',
   'elk.direction': 'RIGHT',
   'elk.edgeRouting': 'ORTHOGONAL',
-  'elk.hierarchyHandling': 'SEPARATE_CHILDREN',
   'elk.aspectRatio': '1.6',
   'elk.layered.wrapping.strategy': 'MULTI_EDGE',
   'elk.spacing.nodeNode': '30',
   'elk.layered.spacing.nodeNodeBetweenLayers': '60',
   'elk.spacing.componentComponent': '40',
 }
+// A group whose layered layout is shaped worse than this (width/height) is re-packed compactly instead:
+// a hub table referenced by dozens of tables otherwise becomes one very tall column.
+const MIN_RATIO = 0.5, MAX_RATIO = 2.6, PACK_MIN_TABLES = 6
 
-// Group-first: groups are compound nodes, tables inside, cross-group edges routed by ELK (INCLUDE_CHILDREN).
+type Inner = { w: number; h: number; tables: Record<string, Rect>; edges: Layout['edges'] } // relative to the group's origin
+
+const uniquePairs = (pairs: [string, string][]) => {
+  const seen = new Set<string>()
+  return pairs.filter(([a, b]) => a !== b && !seen.has(a + '>' + b) && seen.add(a + '>' + b))
+}
+
+async function layoutInside(elk: InstanceType<typeof ELK>, tables: Table[], pairs: [string, string][]): Promise<Inner> {
+  const boxes = tables.map((t) => ({ id: t.name, w: cardWidth(t), h: cardHeight(t.fields.length) }))
+  const names = new Set(boxes.map((b) => b.id))
+  const edges = pairs.filter(([a, b]) => names.has(a) && names.has(b))
+  const res: any = await elk.layout({
+    id: 'g',
+    layoutOptions: { ...FLOW, 'elk.padding': `[top=${PAD.top},left=${PAD.side},bottom=${PAD.bottom},right=${PAD.side}]` },
+    children: boxes.map((b) => ({ id: b.id, width: b.w, height: b.h })),
+    edges: edges.map(([a, b], i) => ({ id: `e${i}`, sources: [a], targets: [b] })),
+  } as any)
+  const ratio = res.width / res.height
+  if (boxes.length >= PACK_MIN_TABLES && (ratio < MIN_RATIO || ratio > MAX_RATIO)) {
+    const placed = packGroup(boxes, edges)
+    const out: Record<string, Rect> = {}
+    for (const [id, r] of Object.entries(placed)) out[id] = { ...r, x: r.x + PAD.side, y: r.y + PAD.top }
+    const rs = Object.values(out)
+    // packed groups have no routed edges; reconcile() draws them with simple routes
+    return { w: Math.max(...rs.map((r) => r.x + r.w)) + PAD.side, h: Math.max(...rs.map((r) => r.y + r.h)) + PAD.bottom, tables: out, edges: [] }
+  }
+  const tablesOut: Record<string, Rect> = {}
+  for (const c of res.children) tablesOut[c.id] = { x: c.x, y: c.y, w: c.width, h: c.height }
+  const routed: Layout['edges'] = []
+  for (const e of (res.edges ?? []) as any[]) {
+    const sec = e.sections?.[0]
+    if (sec) routed.push({ from: e.sources[0], to: e.targets[0], points: [sec.startPoint, ...(sec.bendPoints ?? []), sec.endPoint].map((p: any) => ({ x: p.x, y: p.y })) })
+  }
+  return { w: res.width, h: res.height, tables: tablesOut, edges: routed }
+}
+
+// Two stages: (1) each group is laid out on its own, (2) the group boxes are placed as nodes, joined by the
+// relationships that cross between groups. Cross-group edges are routed later by reconcile().
 // ponytail: runs on the main thread; move to a Web Worker if 100-table layout blocks the UI.
 export async function elkLayout(model: Model): Promise<Layout> {
+  const elk = new ELK()
   const byName = Object.fromEntries(model.tables.map((t) => [t.name, t]))
-  const seen = new Set<string>()
-  const edges = model.relationships.flatMap((r) => {
-    const key = `${r.from.table}>${r.to.table}`
-    if (r.from.table === r.to.table || seen.has(key)) return []
-    seen.add(key)
-    return [{ id: key, sources: [r.from.table], targets: [r.to.table] }]
-  })
-  const graph = await new ELK().layout({
+  const groupOf = Object.fromEntries(model.groups.flatMap((g) => g.tables.map((t) => [t, g.name])))
+  const pairs = uniquePairs(model.relationships.map((r) => [r.from.table, r.to.table] as [string, string]))
+  const groups = model.groups.filter((g) => g.tables.length)
+  const inner = await Promise.all(groups.map((g) => layoutInside(elk, g.tables.map((n) => byName[n]), pairs)))
+
+  const crossing = uniquePairs(pairs.filter(([a, b]) => groupOf[a] && groupOf[b] && groupOf[a] !== groupOf[b]).map(([a, b]) => [`group:${groupOf[a]}`, `group:${groupOf[b]}`] as [string, string]))
+  const root: any = await elk.layout({
     id: 'root',
-    layoutOptions: OPTS,
-    children: model.groups.map((g) => ({
-      id: `group:${g.name}`,
-      layoutOptions: { ...OPTS, 'elk.padding': PAD },
-      children: g.tables.map((n) => ({ id: n, width: cardWidth(byName[n]), height: cardHeight(byName[n].fields.length) })),
-    })),
-    edges,
+    layoutOptions: { ...FLOW, 'elk.spacing.nodeNode': '50', 'elk.layered.spacing.nodeNodeBetweenLayers': '80' },
+    children: groups.map((g, i) => ({ id: `group:${g.name}`, width: inner[i].w, height: inner[i].h })),
+    edges: crossing.map(([a, b], i) => ({ id: `x${i}`, sources: [a], targets: [b] })),
   } as any)
+
   const layout: Layout = { groups: {}, tables: {}, edges: [] }
-  const origin: Record<string, { x: number; y: number }> = { root: { x: 0, y: 0 } }
-  for (const g of graph.children as any[]) {
-    origin[g.id] = { x: g.x, y: g.y }
-    layout.groups[g.id.slice(6)] = { x: g.x, y: g.y, w: g.width, h: g.height }
-    for (const t of g.children ?? []) {
-      layout.tables[t.id] = { x: g.x + t.x, y: g.y + t.y, w: t.width, h: t.height }
-      origin[t.id] = { x: g.x + t.x, y: g.y + t.y }
-    }
+  const at = new Map<string, { x: number; y: number }>()
+  for (const c of root.children as any[]) {
+    const name = c.id.slice(6)
+    layout.groups[name] = { x: c.x, y: c.y, w: c.width, h: c.height }
+    at.set(name, { x: c.x, y: c.y })
   }
-  for (const e of (graph.edges ?? []) as any[]) {
-    const o = origin[e.container ?? 'root'] ?? origin.root
-    const sec = e.sections?.[0]
-    if (!sec) continue
-    const pts = [sec.startPoint, ...(sec.bendPoints ?? []), sec.endPoint].map((p: any) => ({ x: p.x + o.x, y: p.y + o.y }))
-    layout.edges.push({ from: e.sources[0], to: e.targets[0], points: pts, sig: sigOf(layout, e.sources[0], e.targets[0]) })
-  }
+  groups.forEach((g, i) => {
+    const o = at.get(g.name)!
+    for (const [id, r] of Object.entries(inner[i].tables)) layout.tables[id] = { ...r, x: r.x + o.x, y: r.y + o.y }
+    for (const e of inner[i].edges) layout.edges.push({ ...e, points: e.points.map((p) => ({ x: p.x + o.x, y: p.y + o.y })) })
+  })
+  for (const e of layout.edges) e.sig = sigOf(layout, e.from, e.to)
   return layout
 }

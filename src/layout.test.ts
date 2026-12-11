@@ -58,3 +58,35 @@ test('card width grows for long names and wide glyphs, and layout respects it', 
   expect(l.tables[model.tables[0].name].w).toBe(long)
   for (const r of Object.values(l.tables)) expect(r.w).toBeGreaterThanOrEqual(180)
 })
+
+function hubScript(spokes: number) {
+  let s = 'Table user {\n idx int [pk]\n}\nTable auth {\n idx int [pk]\n userIdx int\n}\n'
+  for (let i = 0; i < spokes; i++) s += `Table t${i} {\n idx int [pk]\n created_at timestamptz\n${Array.from({ length: 3 + (i % 8) }, (_, k) => ` f${k} varchar`).join('\n')}\n userIdx int\n}\n`
+  s += 'Ref: auth.userIdx > user.idx\n'
+  for (let i = 0; i < spokes; i++) s += `Ref: t${i}.userIdx > ${i % 5 === 0 ? 'auth' : 'user'}.idx\n`
+  return s + `TableGroup hub { user\n auth\n${Array.from({ length: spokes }, (_, i) => `t${i}`).join('\n')} }\nTable other { id int }\nRef: other.id > user.idx\nTableGroup side { other }`
+}
+
+test('a hub group stays compact (not one tall column), without overlaps, hub near the middle', async () => {
+  const { model, errors } = parse(hubScript(28))
+  expect(errors).toEqual([])
+  const l = await elkLayout(model)
+  const g = l.groups.hub
+  expect(g.w / g.h).toBeGreaterThan(0.5)
+  expect(g.w / g.h).toBeLessThan(2.6)
+  const hubTables = Object.entries(l.tables).filter(([n]) => model.groups[0].tables.includes(n))
+  for (const [i, [, a]] of hubTables.entries()) for (const [, b] of hubTables.slice(i + 1)) expect(overlap(a, b)).toBe(false)
+  for (const [, r] of hubTables) expect(inside(r, g)).toBe(true)
+  const u = l.tables.user, cx = g.x + g.w / 2, cy = g.y + g.h / 2
+  expect(Math.abs(u.x + u.w / 2 - cx)).toBeLessThan(g.w * 0.35)
+  expect(Math.abs(u.y + u.h / 2 - cy)).toBeLessThan(g.h * 0.35)
+})
+
+test('groups are placed using the relationships between them (related groups are neighbors)', async () => {
+  const { model } = parse(hubScript(8))
+  const l = await elkLayout(model)
+  const a = l.groups.hub, b = l.groups.side
+  expect(overlap(a, b)).toBe(false)
+  const gap = Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w), b.y - (a.y + a.h), a.y - (b.y + b.h))
+  expect(gap).toBeLessThan(200)
+})
