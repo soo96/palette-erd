@@ -161,17 +161,19 @@ test('a shared link gets its own non-overlapping layout', async () => {
   expect(await page.$$eval('svg path', (e) => e.length)).toBeGreaterThan(0)
 })
 
-test('exports PNG, SVG, .dbml and PostgreSQL', async () => {
+test('exports PNG, SVG, .dbml and PostgreSQL / MySQL / SQL Server', async () => {
   const { page, downloads } = await open()
-  const files: Record<string, string> = { svg: 'diagram.svg', png: 'diagram.png', dbml: 'diagram.dbml', pgsql: 'schema.sql' }
+  const files: Record<string, string> = { svg: 'diagram.svg', png: 'diagram.png', dbml: 'diagram.dbml', pgsql: 'schema.sql', mysql: 'schema.mysql.sql', mssql: 'schema.mssql.sql' }
   for (const kind of Object.keys(files)) {
     await page.select('select', kind)
     // the first PostgreSQL export downloads the (large) SQL exporter, so wait for the file instead of a fixed delay
     const deadline = Date.now() + 30_000
     while (!fs.existsSync(path.join(downloads, files[kind])) && Date.now() < deadline) await sleep(100)
   }
-  expect(fs.readdirSync(downloads).sort()).toEqual(['diagram.dbml', 'diagram.png', 'diagram.svg', 'schema.sql'])
-  expect(fs.readFileSync(path.join(downloads, 'schema.sql'), 'utf8')).toContain('CREATE TABLE')
+  expect(fs.readdirSync(downloads).sort()).toEqual(['diagram.dbml', 'diagram.png', 'diagram.svg', 'schema.mssql.sql', 'schema.mysql.sql', 'schema.sql'])
+  expect(fs.readFileSync(path.join(downloads, 'schema.sql'), 'utf8')).toContain('CREATE TABLE "')
+  expect(fs.readFileSync(path.join(downloads, 'schema.mysql.sql'), 'utf8')).toContain('CREATE TABLE `')
+  expect(fs.readFileSync(path.join(downloads, 'schema.mssql.sql'), 'utf8')).toContain('CREATE TABLE [')
   expect(fs.readFileSync(path.join(downloads, 'diagram.svg'), 'utf8')).toContain('<svg')
   expect(fs.statSync(path.join(downloads, 'diagram.png')).size).toBeGreaterThan(1000)
 })
@@ -288,6 +290,13 @@ test('그룹을 접으면 테이블이 숨겨지고 상자에 테이블 수가 �
   expect(await tables()).toBe(n)
 })
 
+test('테이블/컬럼 노트가 SVG 툴팁(title)으로 붙는다', async () => {
+  const script = "Table a {\n id int [pk, note: '컬럼 노트']\n Note: '테이블 노트'\n}\n"
+  const { page } = await open({ hash: await encode(script) })
+  expect(await page.$eval('[data-table="a"] > title', (e) => e.textContent)).toBe('테이블 노트')
+  expect(await page.$eval('[data-table="a"] text title', (e) => e.textContent)).toBe('컬럼 노트')
+})
+
 test('에디터에서 Ref 안에 `테이블.`을 입력하면 그 테이블의 컬럼이 제안된다', async () => {
   const { page } = await open()
   await page.click('.monaco-editor')
@@ -295,7 +304,7 @@ test('에디터에서 Ref 안에 `테이블.`을 입력하면 그 테이블의 �
   await page.keyboard.down(mac ? 'Meta' : 'Control')
   await page.keyboard.press(mac ? 'ArrowDown' : 'End') // end of the Script
   await page.keyboard.up(mac ? 'Meta' : 'Control')
-  await page.keyboard.type('Ref: orders.')
+  await page.keyboard.type('Ref: orders.', { delay: 80 }) // human pace; instant typing can outrun the '.' trigger
   await page.waitForSelector('.suggest-widget.visible .monaco-list-row')
   const labels = await page.$$eval('.suggest-widget.visible .monaco-list-row', (rows) => rows.map((r) => r.getAttribute('aria-label') ?? ''))
   expect(labels.some((l) => l.includes('user_id'))).toBe(true)

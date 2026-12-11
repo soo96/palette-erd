@@ -1,7 +1,7 @@
 import { Compiler, DEFAULT_ENTRY, MemoryProjectLayout } from '@dbml/parse'
 
-export type Field = { name: string; type: string; pk: boolean }
-export type Table = { name: string; fields: Field[] }
+export type Field = { name: string; type: string; pk: boolean; note?: string }
+export type Table = { name: string; fields: Field[]; note?: string }
 export type Endpoint = { table: string; field: string; many: boolean }
 export type Relationship = { from: Endpoint; to: Endpoint }
 export type Group = { name: string; color: string; tables: string[] }
@@ -35,7 +35,8 @@ export function parse(text: string): { model: Model; errors: ScriptError[] } {
   const db: any = compiler.parse.rawDb(DEFAULT_ENTRY)
   const tables: Table[] = db.tables.map((t: any) => ({
     name: t.name as string,
-    fields: t.fields.map((f: any) => ({ name: f.name, type: f.type.type_name, pk: !!f.pk })),
+    fields: t.fields.map((f: any) => ({ name: f.name, type: f.type.type_name, pk: !!f.pk, ...(f.note && { note: f.note.value as string }) })),
+    ...(t.note && { note: t.note.value as string }),
   }))
   const ep = (e: any): Endpoint => ({ table: e.tableName, field: e.fieldNames[0], many: e.relation === '*' })
   const relationships: Relationship[] = db.refs.map((r: any) => ({ from: ep(r.endpoints[0]), to: ep(r.endpoints[1]) }))
