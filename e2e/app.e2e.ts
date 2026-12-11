@@ -100,6 +100,23 @@ test('clicking a group zooms to it and Esc restores the view', async () => {
   expect(await viewTransform(page)).toBe(before)
 })
 
+test('dragging a group moves its tables together and leaves other groups alone', async () => {
+  const { page } = await open()
+  const xy = async (n: string) => (await tableTransform(page, n))!.match(/-?\d+(\.\d+)?/g)!.map(Number)
+  const before = { orders: await xy('orders'), products: await xy('products'), users: await xy('users') }
+  const view0 = await viewTransform(page)
+  const k = Number(view0.match(/scale\(([\d.]+)\)/)![1])
+  const pt = await page.$eval('[data-group="sales"] text', (e) => { const r = e.getBoundingClientRect(); return { x: r.x + 4, y: r.y + r.height / 2 } })
+  await page.mouse.move(pt.x, pt.y); await page.mouse.down(); await page.mouse.move(pt.x + 120, pt.y + 90, { steps: 8 }); await page.mouse.up()
+  for (const t of ['orders', 'products'] as const) {
+    const now = await xy(t)
+    expect(now[0] - before[t][0]).toBeCloseTo(120 / k, 0)
+    expect(now[1] - before[t][1]).toBeCloseTo(90 / k, 0)
+  }
+  expect(await xy('users')).toEqual(before.users)
+  expect(await viewTransform(page)).toBe(view0) // a drag neither pans nor zooms (no Group Focus)
+})
+
 test('dragged positions survive a reload; Auto Layout resets them (and that is saved too)', async () => {
   const { page } = await open()
   await dragTable(page, 'users', 200, 160)

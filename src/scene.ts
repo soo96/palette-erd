@@ -77,3 +77,19 @@ export function groupOrder(l: Layout, model: Model): string[] {
   const ordered = rows.flatMap((row) => row.sort((a, b) => a.r.x - b.r.x)).map((g) => g.name)
   return [...ordered, ...model.groups.map((g) => g.name).filter((n) => !ordered.includes(n))] // groups without a box yet keep script order
 }
+
+// Moves a whole group by (dx, dy), computed from the layout at the start of the drag.
+// Edges between two moved tables keep their routed shape (translated); edges to other tables are re-routed.
+export function moveGroup(start: Layout, model: Model, group: string, dx: number, dy: number): Layout {
+  const names = new Set(model.groups.find((g) => g.name === group)?.tables ?? [])
+  const n: Layout = { ...start, tables: { ...start.tables } }
+  for (const t of names) if (start.tables[t]) n.tables[t] = { ...start.tables[t], x: start.tables[t].x + dx, y: start.tables[t].y + dy }
+  fitGroups(n, model)
+  n.edges = start.edges.map((e) => {
+    const a = names.has(e.from), b = names.has(e.to)
+    if (!a && !b) return e
+    const points = a && b ? e.points.map((p) => ({ x: p.x + dx, y: p.y + dy })) : routeEdge(n.tables[e.from], n.tables[e.to])
+    return { ...e, points, sig: sigOf(n, e.from, e.to) }
+  })
+  return n
+}
