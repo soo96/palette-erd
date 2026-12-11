@@ -98,7 +98,5 @@ test('routing 100 tables stays fast', async () => {
   const base = await elkLayout(m)
   const t0 = performance.now()
   reconcile(base, m)
-  const ms = performance.now() - t0
-  require('node:fs').appendFileSync('/private/tmp/claude-501/s/854275396250/scratchpad/route.log', `reconcile 100 tables: ${Math.round(ms)}ms\n`)
-  expect(ms).toBeLessThan(3000)
+  expect(performance.now() - t0).toBeLessThan(3000)
 }, 20000)
