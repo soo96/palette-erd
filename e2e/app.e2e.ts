@@ -297,6 +297,20 @@ test('테이블/컬럼 노트가 SVG 툴팁(title)으로 붙는다', async () =>
   expect(await page.$eval('[data-table="a"] text title', (e) => e.textContent)).toBe('컬럼 노트')
 })
 
+test('에디터에서 Ref 안에 `테이블.`을 입력하면 그 테이블의 컬럼이 제안된다', async () => {
+  const { page } = await open()
+  await page.click('.monaco-editor')
+  const mac = process.platform === 'darwin'
+  await page.keyboard.down(mac ? 'Meta' : 'Control')
+  await page.keyboard.press(mac ? 'ArrowDown' : 'End') // end of the Script
+  await page.keyboard.up(mac ? 'Meta' : 'Control')
+  await page.keyboard.type('Ref: orders.', { delay: 80 }) // human pace; instant typing can outrun the '.' trigger
+  await page.waitForSelector('.suggest-widget.visible .monaco-list-row')
+  const labels = await page.$$eval('.suggest-widget.visible .monaco-list-row', (rows) => rows.map((r) => r.getAttribute('aria-label') ?? ''))
+  expect(labels.some((l) => l.includes('user_id'))).toBe(true)
+  expect(labels.some((l) => l.includes('title'))).toBe(false) // products' column, not orders'
+})
+
 test('Import SQL로 PostgreSQL DDL을 가져오면 Ungrouped 테이블로 자동 배치된다', async () => {
   const { page, downloads } = await open()
   const sql = path.join(downloads, 'schema.sql')
