@@ -83,3 +83,11 @@ test('a column type keeps its arguments (shown on the card)', () => {
   const t = parse('Table a { name varchar(20)\n price decimal(10,2) }').model.tables[0]
   expect(t.fields.map((f) => f.type)).toEqual(['varchar(20)', 'decimal(10,2)'])
 })
+
+test('table and column notes are read; tables without notes have none', () => {
+  const [a, b] = parse("Table a {\n id int [note: 'primary id']\n x int\n Note: 'table a'\n}\nTable b [note: 'header note'] { id int }").model.tables
+  expect(a.note).toBe('table a')
+  expect(a.fields.map((f) => f.note)).toEqual(['primary id', undefined])
+  expect(b.note).toBe('header note')
+  expect(parse('Table c { id int }').model.tables[0]).toEqual({ name: 'c', fields: [{ name: 'id', type: 'int', pk: false }] })
+})

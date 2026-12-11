@@ -124,12 +124,14 @@ export default function Canvas({ model, layout, view, onView, selected, onSelect
           if (!r || collapsed.has(groupOf[t.name])) return null
           return (
             <g key={t.name} data-table={t.name} transform={`translate(${r.x} ${r.y})`} style={{ cursor: 'grab' }}>
+              {t.note && <title>{t.note}</title>}
               <clipPath id={`c-${t.name}`}><rect width={r.w} height={r.h} rx={R_CARD} /></clipPath>
               <rect width={r.w} height={r.h} rx={R_CARD} fill="var(--bg)" stroke={color[t.name]} strokeWidth={selected === t.name ? 3 : 1.5} />
               <g clipPath={`url(#c-${t.name})`}><rect width={r.w} height={HEAD_H} fill={color[t.name]} /></g>
               <text x={10} y={20} fill="#fff" fontWeight={600}>{t.name}</text>
               {t.fields.map((f, i) => (
                 <text key={f.name} x={10} y={HEAD_H + 16 + i * ROW_H} fill="var(--fg)" fontSize={12}>
+                  {f.note && <title>{f.note}</title>}
                   {f.pk ? '🔑 ' : ''}{f.name}<tspan x={r.w - 10} textAnchor="end" opacity={0.6}>{f.type}</tspan>
                 </text>
               ))}
