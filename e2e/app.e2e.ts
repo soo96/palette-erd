@@ -290,6 +290,13 @@ test('그룹을 접으면 테이블이 숨겨지고 상자에 테이블 수가 �
   expect(await tables()).toBe(n)
 })
 
+test('테이블/컬럼 노트가 SVG 툴팁(title)으로 붙는다', async () => {
+  const script = "Table a {\n id int [pk, note: '컬럼 노트']\n Note: '테이블 노트'\n}\n"
+  const { page } = await open({ hash: await encode(script) })
+  expect(await page.$eval('[data-table="a"] > title', (e) => e.textContent)).toBe('테이블 노트')
+  expect(await page.$eval('[data-table="a"] text title', (e) => e.textContent)).toBe('컬럼 노트')
+})
+
 test('no uncaught page errors during the run', () => {
   expect(errors).toEqual([])
 })
