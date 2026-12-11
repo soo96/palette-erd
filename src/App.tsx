@@ -58,7 +58,11 @@ export default function App() {
   const modelRef = useRef(model)
   useEffect(() => { modelRef.current = model }, [model])
   const [layout, setLayout] = useState<Layout>(() => reconcile(EMPTY, model))
-  const [history, setHistory] = useState<Layout[]>([])
+  // 실행 취소/다시 실행: 배치와 스크립트(색 변경 포함)의 스냅샷
+  type Snap = { layout: Layout; script: string }
+  const [history, setHistory] = useState<Snap[]>([])
+  const [future, setFuture] = useState<Snap[]>([])
+  const cur = useRef<Snap>(null as unknown as Snap)
   const [view, setView] = useState<View>({ x: 40, y: 80, k: 1 })
   const [before, setBefore] = useState<View | null>(null) // view to restore after Group Focus
   const [selected, setSelected] = useState<string | null>(null)
@@ -76,9 +80,10 @@ export default function App() {
     const t = focusTransform({ x, y, w: Math.max(...rs.map((r) => r.x + r.w)) - x, h: Math.max(...rs.map((r) => r.y + r.h)) - y }, box.width, box.height, 40, 1)
     setView({ ...t, anim: true })
   }
+  const commit = () => { setHistory((h) => [...h.slice(-49), cur.current]); setFuture([]) }
   const autoLayout = async () => {
     const next = await elkLayout(modelRef.current)
-    setHistory((h) => [...h.slice(-19), layout])
+    commit()
     const l = reconcile(next, modelRef.current)
     setLayout(l)
     setBefore(null)
@@ -138,16 +143,23 @@ export default function App() {
     if (before) setView({ ...before, anim: true })
     setBefore(null)
   }
-  const undo = () => setHistory((h) => {
-    if (!h.length) return h
-    setLayout(h[h.length - 1])
-    return h.slice(0, -1)
-  })
+  useEffect(() => { cur.current = { layout, script } })
+  const restoreSnap = (sn: Snap) => { setLayout(sn.layout); setScript(sn.script) }
+  const undo = () => {
+    const sn = history[history.length - 1]
+    if (!sn) return
+    setHistory(history.slice(0, -1)); setFuture([...future, cur.current]); restoreSnap(sn)
+  }
+  const redo = () => {
+    const sn = future[future.length - 1]
+    if (!sn) return
+    setFuture(future.slice(0, -1)); setHistory([...history, cur.current]); restoreSnap(sn)
+  }
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') restore()
-      if ((e.metaKey || e.ctrlKey) && e.key === 'z' && !(e.target instanceof HTMLElement && e.target.closest('.editor'))) { e.preventDefault(); undo() }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !(e.target instanceof HTMLElement && e.target.closest('.editor'))) { e.preventDefault(); if (e.shiftKey) redo(); else undo() }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -183,7 +195,12 @@ export default function App() {
     const byName = Object.fromEntries(model.groups.map((g) => [g.name, g]))
     return groupOrder(layout, model).map((n) => byName[n])
   }, [layout, model])
-  const recolor = (g: string, c: string) => setScript((s) => setGroupColor(s, g, c))
+  const lastRecolor = useRef(0)
+  const recolor = (g: string, c: string) => {
+    if (Date.now() - lastRecolor.current > 800) commit() // 색 선택기를 끌 때 연속 변경은 한 번으로 묶는다
+    lastRecolor.current = Date.now()
+    setScript((s) => setGroupColor(s, g, c))
+  }
 
   return (
     <div className="app" style={{ gridTemplateColumns: panel.hidden ? '0 0 1fr' : `${panel.w}px 6px 1fr` }}>
@@ -213,6 +230,7 @@ export default function App() {
           <button onClick={autoLayout}>Auto Layout</button>
           <button onClick={() => fit(layout)}>Fit</button>
           <button onClick={undo} disabled={!history.length}>Undo</button>
+          <button onClick={redo} disabled={!future.length}>Redo</button>
           <select value="" onChange={(e) => { if (e.target.value) void exportAs(e.target.value) }} title="Export">
             <option value="">Export…</option>
             <option value="png">PNG</option><option value="svg">SVG</option>
@@ -238,6 +256,7 @@ export default function App() {
         <Canvas
           model={model} layout={layout} view={view} onView={setView} selected={selected} onSelect={setSelected}
           onMove={(t, x, y) => setLayout((l) => moveTable(l, model, t, x, y))}
+          onDragStart={commit}
           onDragEnd={() => setLayout((l) => refine(l))}
           onMoveGroup={(g, start, dx, dy) => setLayout(moveGroup(start, model, g, dx, dy))}
           onFocus={focus} onBackground={() => { setSelected(null); restore() }} onColor={recolor}

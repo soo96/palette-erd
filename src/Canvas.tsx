@@ -20,6 +20,7 @@ type Props = {
   onSelect: (t: string | null) => void
   onMove: (t: string, x: number, y: number) => void
   onMoveGroup: (group: string, start: Layout, dx: number, dy: number) => void
+  onDragStart: () => void
   onDragEnd: () => void
   onFocus: (group: string) => void
   onBackground: () => void
@@ -28,7 +29,7 @@ type Props = {
 
 type Drag = { kind: 'pan' | 'table' | 'group'; name?: string; sx: number; sy: number; ox: number; oy: number; moved: boolean; start: Layout; gx: number; gy: number }
 
-export default function Canvas({ model, layout, view, onView, selected, onSelect, onMove, onMoveGroup, onDragEnd, onFocus, onBackground, onColor }: Props) {
+export default function Canvas({ model, layout, view, onView, selected, onSelect, onMove, onMoveGroup, onDragStart, onDragEnd, onFocus, onBackground, onColor }: Props) {
   const drag = useRef<Drag | null>(null)
   const color = Object.fromEntries(model.groups.flatMap((g) => g.tables.map((t) => [t, g.color])))
   const manyAt = (t: string, o: string) =>
@@ -47,6 +48,7 @@ export default function Canvas({ model, layout, view, onView, selected, onSelect
     if (!d) return
     const dx = e.clientX - d.sx, dy = e.clientY - d.sy
     if (!d.moved && Math.hypot(dx, dy) < 4) return
+    if (!d.moved && d.kind !== 'pan') onDragStart() // 드래그가 시작되는 순간 한 번만
     d.moved = true
     if (d.kind === 'table') onMove(d.name!, d.ox + dx / view.k, d.oy + dy / view.k)
     else if (d.kind === 'group') onMoveGroup(d.name!, d.start, (e.clientX - d.gx) / view.k, (e.clientY - d.gy) / view.k)
