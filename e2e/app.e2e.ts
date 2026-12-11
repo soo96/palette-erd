@@ -117,6 +117,25 @@ test('dragging a group moves its tables together and leaves other groups alone',
   expect(await viewTransform(page)).toBe(view0) // a drag neither pans nor zooms (no Group Focus)
 })
 
+test('editor panel can be resized, collapsed, and remembers both across reloads', async () => {
+  const { page } = await open()
+  const width = (sel: string) => page.$eval(sel, (e) => e.getBoundingClientRect().width)
+  const w0 = await width('.editor')
+  const d = (await (await page.$('.divider'))!.boundingBox())!
+  await page.mouse.move(d.x + 3, d.y + 300); await page.mouse.down(); await page.mouse.move(d.x + 3 + 150, d.y + 300, { steps: 6 }); await page.mouse.up()
+  await sleep(200) // let the last pointermove render
+  const w1 = await width('.editor')
+  expect(w1 - w0).toBeCloseTo(150, 0)
+  const canvas1 = await width('.canvas')
+  await clickButton(page, 'Hide editor')
+  expect(await width('.editor')).toBe(0)
+  expect(await width('.canvas')).toBeGreaterThan(canvas1 + w1 - 10) // the canvas takes the freed space
+  await page.reload(); await page.waitForSelector('[data-table]'); await sleep(1000)
+  expect(await width('.editor')).toBe(0) // collapsed state remembered
+  await clickButton(page, 'Show editor')
+  expect(await width('.editor')).toBeCloseTo(w1, 0) // and so is the width
+})
+
 test('dragged positions survive a reload; Auto Layout resets them (and that is saved too)', async () => {
   const { page } = await open()
   await dragTable(page, 'users', 200, 160)

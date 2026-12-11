@@ -2,7 +2,7 @@
 @media (prefers-color-scheme:dark){:root{--bg:#16161a;--fg:#e8e8ea;--panel:#1e1e24;--border:#2c2c34}}
 html,body,#root{height:100%;margin:0}
 body{background:var(--bg);color:var(--fg);font:14px system-ui,sans-serif}
-.app{display:grid;grid-template-columns:minmax(280px,35%) 1fr;height:100%}
+.app{display:grid;grid-template-columns:480px 6px 1fr;height:100%}
 .editor{min-width:0;border-right:1px solid var(--border);background:var(--panel);display:block}
 
 .canvas{position:relative;overflow:hidden}
@@ -25,3 +25,6 @@ body{background:var(--bg);color:var(--fg);font:14px system-ui,sans-serif}
 .toolbar select,.toolbar .btn{border:0;background:transparent;color:inherit;padding:6px 10px;border-radius:8px;cursor:pointer;font:inherit}
 .toolbar select:hover,.toolbar .btn:hover{background:var(--panel)}
 .toast{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:10px;z-index:2}
+.editor{overflow:hidden}
+.divider{cursor:col-resize;background:var(--border);touch-action:none}
+.divider:hover{background:var(--fg);opacity:.5}

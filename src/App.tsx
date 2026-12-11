@@ -29,6 +29,17 @@ const Editor = lazy(() => import('./Editor'))
 
 const HASH = location.hash.match(/^#s=(.+)$/)?.[1] ?? null // shared script in the URL, read once at startup
 
+const PANEL_KEY = 'palette-erd:panel'
+const clampW = (w: number) => Math.round(Math.min(Math.max(w, 240), Math.max(240, window.innerWidth - 320)))
+function loadPanel() {
+  try {
+    const p = JSON.parse(localStorage.getItem(PANEL_KEY) ?? 'null')
+    return { w: clampW(Number(p?.w) || 480), hidden: !!p?.hidden }
+  } catch {
+    return { w: 480, hidden: false }
+  }
+}
+
 const EMPTY: Layout = { groups: {}, tables: {}, edges: [] }
 
 export default function App() {
@@ -53,6 +64,9 @@ export default function App() {
   const [selected, setSelected] = useState<string | null>(null)
   const [listOpen, setListOpen] = useState(true)
   const canvasRef = useRef<HTMLDivElement>(null)
+  const [panel, setPanel] = useState(loadPanel) // editor width and collapsed state
+  useEffect(() => { localStorage.setItem(PANEL_KEY, JSON.stringify(panel)) }, [panel])
+  const resize = useRef<{ x: number; w: number } | null>(null)
 
   const fit = (l: Layout) => {
     const box = canvasRef.current?.getBoundingClientRect()
@@ -150,13 +164,22 @@ export default function App() {
   const recolor = (g: string, c: string) => setScript((s) => setGroupColor(s, g, c))
 
   return (
-    <div className="app">
-      <div className="editor">
+    <div className="app" style={{ gridTemplateColumns: panel.hidden ? '0 0 1fr' : `${panel.w}px 6px 1fr` }}>
+      <div className="editor" style={panel.hidden ? { borderRight: 0 } : undefined}>
         <Suspense fallback={null}><Editor value={script} onChange={setScript} errors={errors} /></Suspense>
         {errors.length > 0 && <div className="errors">{errors.map((e) => `L${e.line}: ${e.message}`).join('\n')}</div>}
       </div>
+      <div
+        className="divider"
+        title="Drag to resize, double-click to collapse"
+        onPointerDown={(e) => { resize.current = { x: e.clientX, w: panel.w }; e.currentTarget.setPointerCapture(e.pointerId) }}
+        onPointerMove={(e) => { const r = resize.current; if (r) setPanel((p) => ({ ...p, w: clampW(r.w + e.clientX - r.x) })) }}
+        onPointerUp={() => { resize.current = null }}
+        onDoubleClick={() => setPanel((p) => ({ ...p, hidden: true }))}
+      />
       <div className="canvas" ref={canvasRef}>
         <div className="toolbar">
+          <button onClick={() => setPanel((p) => ({ ...p, hidden: !p.hidden }))} title="Show or hide the editor">{panel.hidden ? 'Show editor' : 'Hide editor'}</button>
           <button onClick={autoLayout}>Auto Layout</button>
           <button onClick={() => fit(layout)}>Fit</button>
           <button onClick={undo} disabled={!history.length}>Undo</button>
