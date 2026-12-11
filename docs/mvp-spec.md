@@ -33,6 +33,9 @@ Goal: a free dbdiagram.io-style ERD tool where TableGroups are first-class. Term
 ## Export
 PNG, SVG, `.dbml`, PostgreSQL DDL (`@dbml/core` exporter).
 
+## Import
+Open a `.dbml` file, or Import SQL: a PostgreSQL DDL `.sql` file converted to DBML by the `@dbml/core` importer (loaded lazily) and laid out like a pasted script. SQL has no TableGroups, so every imported Table is Ungrouped until the user adds `TableGroup`s. A failed conversion shows a toast and leaves the Script unchanged.
+
 ## Deploy
 Static hosting only.
 
