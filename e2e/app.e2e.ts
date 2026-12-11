@@ -161,17 +161,19 @@ test('a shared link gets its own non-overlapping layout', async () => {
   expect(await page.$$eval('svg path', (e) => e.length)).toBeGreaterThan(0)
 })
 
-test('exports PNG, SVG, .dbml and PostgreSQL', async () => {
+test('exports PNG, SVG, .dbml and PostgreSQL / MySQL / SQL Server', async () => {
   const { page, downloads } = await open()
-  const files: Record<string, string> = { svg: 'diagram.svg', png: 'diagram.png', dbml: 'diagram.dbml', pgsql: 'schema.sql' }
+  const files: Record<string, string> = { svg: 'diagram.svg', png: 'diagram.png', dbml: 'diagram.dbml', pgsql: 'schema.sql', mysql: 'schema.mysql.sql', mssql: 'schema.mssql.sql' }
   for (const kind of Object.keys(files)) {
     await page.select('select', kind)
     // the first PostgreSQL export downloads the (large) SQL exporter, so wait for the file instead of a fixed delay
     const deadline = Date.now() + 30_000
     while (!fs.existsSync(path.join(downloads, files[kind])) && Date.now() < deadline) await sleep(100)
   }
-  expect(fs.readdirSync(downloads).sort()).toEqual(['diagram.dbml', 'diagram.png', 'diagram.svg', 'schema.sql'])
-  expect(fs.readFileSync(path.join(downloads, 'schema.sql'), 'utf8')).toContain('CREATE TABLE')
+  expect(fs.readdirSync(downloads).sort()).toEqual(['diagram.dbml', 'diagram.png', 'diagram.svg', 'schema.mssql.sql', 'schema.mysql.sql', 'schema.sql'])
+  expect(fs.readFileSync(path.join(downloads, 'schema.sql'), 'utf8')).toContain('CREATE TABLE "')
+  expect(fs.readFileSync(path.join(downloads, 'schema.mysql.sql'), 'utf8')).toContain('CREATE TABLE `')
+  expect(fs.readFileSync(path.join(downloads, 'schema.mssql.sql'), 'utf8')).toContain('CREATE TABLE [')
   expect(fs.readFileSync(path.join(downloads, 'diagram.svg'), 'utf8')).toContain('<svg')
   expect(fs.statSync(path.join(downloads, 'diagram.png')).size).toBeGreaterThan(1000)
 })
