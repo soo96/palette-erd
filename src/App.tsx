@@ -128,6 +128,8 @@ export default function App() {
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
+  const toggle = (g: string) => setCollapsed((c) => { const n = new Set(c); if (!n.delete(g)) n.add(g); return n })
   const [query, setQuery] = useState('')
   const hits = useMemo(() => search(model, query), [model, query])
   const goTo = (table: string) => {
@@ -135,6 +137,7 @@ export default function App() {
     const box = canvasRef.current?.getBoundingClientRect()
     if (!r || !box) return
     setSelected(table)
+    setCollapsed((c) => { const n = new Set(c); for (const g of model.groups) if (g.tables.includes(table)) n.delete(g.name); return n }) // 접힌 그룹 안이면 펼친다
     setBefore((b) => b ?? view)
     setView({ ...focusTransform(r, box.width, box.height, 120, 1.5), anim: true })
     setQuery('')
@@ -256,6 +259,7 @@ export default function App() {
         <Canvas
           model={model} layout={layout} view={view} onView={setView} selected={selected} onSelect={setSelected}
           onMove={(t, x, y) => setLayout((l) => moveTable(l, model, t, x, y))}
+          collapsed={collapsed} onToggle={toggle}
           onDragStart={commit}
           onDragEnd={() => setLayout((l) => refine(l))}
           onMoveGroup={(g, start, dx, dy) => setLayout(moveGroup(start, model, g, dx, dy))}
