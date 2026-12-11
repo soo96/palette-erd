@@ -19,11 +19,13 @@ export const save = (text: string) => localStorage.setItem(KEY, text)
 
 // Table positions and routed edges, so a reload keeps dragged cards where they were.
 const LKEY = 'palette-erd:layout'
-export const saveLayout = (l: Layout) => localStorage.setItem(LKEY, JSON.stringify(l))
+// v2: edges are routed around cards; older saves keep their positions but get their edges re-routed on load.
+export const saveLayout = (l: Layout) => localStorage.setItem(LKEY, JSON.stringify({ ...l, v: 2 }))
 export function loadLayout(): Layout | null {
   try {
     const l = JSON.parse(localStorage.getItem(LKEY) ?? 'null')
-    return l && typeof l.tables === 'object' && typeof l.groups === 'object' && Array.isArray(l.edges) ? l : null
+    if (!(l && typeof l.tables === 'object' && typeof l.groups === 'object' && Array.isArray(l.edges))) return null
+    return l.v === 2 ? l : { ...l, edges: [] }
   } catch {
     return null
   }

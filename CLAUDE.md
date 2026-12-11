@@ -10,10 +10,10 @@ Every change: GitHub issue -> branch `feat/<issue>-<name>` (or `chore/`, `fix/`)
 
 ## Architecture (src/)
 - `script.ts`: DBML -> `Model` (`parse`), `setGroupColor` (regex rewrite of the group header), palette. `@dbml/core` is loaded lazily; await `ready` before `parse` (tests do `beforeAll(() => ready)`).
-- `layout.ts`: `elkLayout(model)` in two stages: each group is laid out alone (ELK layered, wrapped to ~1.6:1; if the result is too tall or flat, ratio outside 0.5..2.6 with 6+ tables, it is re-packed by `pack.ts`), then the group boxes are placed as nodes joined by the relationships between groups. Cross-group edges are not routed by ELK; `reconcile` draws them with `routeEdge`. `cardWidth` estimates card width from text.
+- `layout.ts`: `elkLayout(model)` in two stages: each group is laid out alone (ELK layered, wrapped to ~1.6:1; if the result is too tall or flat, ratio outside 0.5..2.6 with 6+ tables, it is re-packed by `pack.ts`), then the group boxes are placed as nodes joined by the relationships between groups. Cross-group edges are not routed by ELK; `reconcile` routes them with `routeAround` (A* around every card). `cardWidth` estimates card width from text.
 - `pack.ts`: `packGroup`, compact row packing for hub-heavy groups: breadth-first order from the most connected table, hub tried at every slot and kept nearest the block center.
 - `scene.ts`: pure layout updates: `reconcile` (keep positions, place new tables next to a neighbor, re-route stale edges by `sig`), `moveTable`. Group boxes are always derived from their tables' bounding box.
-- `geometry.ts`: `roundedPath`, `endMarker` (crow's foot), `routeEdge`, `focusTransform`.
+- `geometry.ts`: `roundedPath`, `endMarker` (crow's foot), `routeEdge` (cheap, used while dragging), `routeAround` (A* around cards; `refine()` swaps rough routes after a drag), `focusTransform`.
 - `Canvas.tsx`: SVG render, pan/zoom, drag, Group Focus clicks. `App.tsx`: state, toolbar, Group List, first-load flow. `Editor.tsx`: Monaco. `export.ts`, `share.ts`: exports, URL hash, localStorage (script and layout).
 
 ## Gotchas

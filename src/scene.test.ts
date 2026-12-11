@@ -1,6 +1,6 @@
 import { beforeAll, expect, test } from 'vitest'
 import { elkLayout, sigOf } from './layout'
-import { groupOrder, moveGroup, moveTable, reconcile } from './scene'
+import { groupOrder, moveGroup, moveTable, reconcile, refine } from './scene'
 import { ready, parse } from './script'
 
 beforeAll(() => ready)
@@ -51,3 +51,52 @@ test('moveGroup shifts the group with its inner edges; edges to other groups are
   expect(cross.sig).toBe(sigOf(moved, cross.from, cross.to))
   expect(cross.points).not.toEqual(touches(l, 'a', 'c').points)
 })
+
+function schema(groups: number, per: number) {
+  let s = ''
+  for (let g = 0; g < groups; g++) for (let i = 0; i < per; i++) s += `Table t${g}_${i} {\n id int [pk]\n name varchar\n ref_id int\n}\n`
+  for (let g = 0; g < groups; g++) {
+    for (let i = 1; i < per; i += 1) s += `Ref: t${g}_${i}.ref_id > t${g}_${i % 3 === 0 ? 0 : i - 1}.id\n`
+    if (g) s += `Ref: t${g}_0.ref_id > t${g - 1}_${per - 1}.id\n`
+    if (g > 1) s += `Ref: t${g}_2.ref_id > t${g - 2}_1.id\n`
+  }
+  for (let g = 0; g < groups; g++) s += `TableGroup g${g} {\n${Array.from({ length: per }, (_, i) => `t${g}_${i}`).join('\n')}\n}\n`
+  return s
+}
+
+test('after layout no relationship line cuts through a card (cross-group lines included)', async () => {
+  const m = parse(schema(5, 6)).model
+  const l = reconcile(await elkLayout(m), m)
+  const rects = Object.entries(l.tables)
+  let bad = 0, segments = 0
+  for (const e of l.edges) {
+    for (let i = 1; i < e.points.length; i++) {
+      const p = e.points[i - 1], q = e.points[i]
+      segments++
+      for (const [, r] of rects) {
+        const x0 = Math.min(p.x, q.x), x1 = Math.max(p.x, q.x), y0 = Math.min(p.y, q.y), y1 = Math.max(p.y, q.y)
+        if (x0 < r.x + r.w && x1 > r.x && y0 < r.y + r.h && y1 > r.y) bad++
+      }
+    }
+  }
+  expect(segments).toBeGreaterThan(20)
+  expect(bad).toBe(0)
+})
+
+test('refine replaces the cheap routes made while dragging', async () => {
+  const m = parse(schema(3, 4)).model
+  const l = reconcile(await elkLayout(m), m)
+  const dragged = moveTable(l, m, 't0_0', l.tables.t0_0.x + 40, l.tables.t0_0.y + 400)
+  expect(dragged.edges.some((e) => e.rough)).toBe(true)
+  const done = refine(dragged)
+  expect(done.edges.some((e) => e.rough)).toBe(false)
+  expect(refine(done)).toBe(done) // nothing rough: same object, no work
+})
+
+test('routing 100 tables stays fast', async () => {
+  const m = parse(schema(10, 10)).model
+  const base = await elkLayout(m)
+  const t0 = performance.now()
+  reconcile(base, m)
+  expect(performance.now() - t0).toBeLessThan(3000)
+}, 20000)

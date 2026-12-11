@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import Canvas, { type View } from './Canvas'
 import { focusTransform } from './geometry'
 import { elkLayout, type Layout } from './layout'
-import { groupOrder, moveGroup, moveTable, reconcile } from './scene'
+import { groupOrder, moveGroup, moveTable, reconcile, refine } from './scene'
 import { buildSvg, download, svgToPng, toPostgres } from './export'
 import { decode, encode, loadLayout, loadSaved, save, saveLayout } from './share'
 import { parse, ready, setGroupColor, UNGROUPED } from './script'
@@ -208,6 +208,7 @@ export default function App() {
         <Canvas
           model={model} layout={layout} view={view} onView={setView} selected={selected} onSelect={setSelected}
           onMove={(t, x, y) => setLayout((l) => moveTable(l, model, t, x, y))}
+          onDragEnd={() => setLayout((l) => refine(l))}
           onMoveGroup={(g, start, dx, dy) => setLayout(moveGroup(start, model, g, dx, dy))}
           onFocus={focus} onBackground={() => { setSelected(null); restore() }} onColor={recolor}
         />

@@ -1,5 +1,5 @@
 import { cardHeight, cardWidth, sigOf, type Layout, type Rect } from './layout'
-import { routeEdge } from './geometry'
+import { routeAround, routeEdge } from './geometry'
 import type { Model } from './script'
 
 const PAD = { top: 40, side: 20, bottom: 20 }
@@ -14,6 +14,9 @@ function fitGroups(l: Layout, model: Model) {
     l.groups[g.name] = { x, y, w: Math.max(...rs.map((r) => r.x + r.w)) + PAD.side - x, h: Math.max(...rs.map((r) => r.y + r.h)) + PAD.bottom - y }
   }
 }
+
+// Careful route around every card; the cheap routeEdge is used while a drag is in progress (then refine()).
+const routeFor = (l: Layout, a: string, b: string) => routeAround(l.tables[a], l.tables[b], Object.values(l.tables))
 
 const hits = (a: Rect, b: Rect, m = 20) => a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m
 
@@ -48,7 +51,7 @@ export function reconcile(prev: Layout, model: Model): Layout {
     seen.add(key)
     const o = old.get(key)
     const sig = sigOf(l, a, b)
-    l.edges.push(o && o.sig === sig ? o : { from: a, to: b, points: routeEdge(l.tables[a], l.tables[b]), sig })
+    l.edges.push(o && o.sig === sig && !o.rough ? o : { from: a, to: b, points: routeFor(l, a, b), sig })
   }
   return l
 }
@@ -59,7 +62,7 @@ export function moveTable(l: Layout, model: Model, name: string, x: number, y: n
   n.edges = l.edges.map((e) => {
     if (e.from !== name && e.to !== name) return e
     const sig = sigOf(n, e.from, e.to)
-    return { ...e, points: routeEdge(n.tables[e.from], n.tables[e.to]), sig }
+    return { ...e, points: routeEdge(n.tables[e.from], n.tables[e.to]), sig, rough: true }
   })
   return n
 }
@@ -88,8 +91,15 @@ export function moveGroup(start: Layout, model: Model, group: string, dx: number
   n.edges = start.edges.map((e) => {
     const a = names.has(e.from), b = names.has(e.to)
     if (!a && !b) return e
-    const points = a && b ? e.points.map((p) => ({ x: p.x + dx, y: p.y + dy })) : routeEdge(n.tables[e.from], n.tables[e.to])
-    return { ...e, points, sig: sigOf(n, e.from, e.to) }
+    const inner = a && b
+    const points = inner ? e.points.map((p) => ({ x: p.x + dx, y: p.y + dy })) : routeEdge(n.tables[e.from], n.tables[e.to])
+    return { ...e, points, sig: sigOf(n, e.from, e.to), rough: inner ? e.rough : true }
   })
   return n
+}
+
+// After a drag: replaces the cheap routes made while dragging with careful ones.
+export function refine(l: Layout): Layout {
+  if (!l.edges.some((e) => e.rough)) return l
+  return { ...l, edges: l.edges.map((e) => (e.rough ? { ...e, points: routeFor(l, e.from, e.to), sig: sigOf(l, e.from, e.to), rough: false } : e)) }
 }
